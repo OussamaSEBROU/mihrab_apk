@@ -375,11 +375,12 @@ export const Shelf: React.FC<ShelfProps> = React.memo(({ books, lang, activeInde
 
       {/* Book title + author below card */}
       {books.length > 0 && books[activeIndex] && (
-        <div className="text-center mt-2.5 mb-1 px-4">
-          <p className="text-[13px] md:text-xl font-calibri font-bold text-white/95 truncate tracking-tight">
+        <div className="text-center mt-2.5 mb-1 px-4 w-full max-w-full min-w-0 overflow-hidden">
+          <p className="text-[13px] md:text-xl font-calibri font-bold text-white/95 tracking-tight"
+             style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere', wordBreak: 'break-word', lineHeight: 1.35 }}>
             {books[activeIndex].title}
           </p>
-          <p className="text-[9px] md:text-[11px] font-black text-red-600/80 uppercase tracking-[0.15em] mt-0.5">
+          <p className="text-[9px] md:text-[11px] font-black text-red-600/80 uppercase tracking-[0.15em] mt-0.5 truncate">
             {books[activeIndex].author?.trim() ? books[activeIndex].author : (lang === 'ar' ? 'مؤلف مجهول' : 'Unknown Author')}
           </p>
         </div>
