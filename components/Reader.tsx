@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useMotionValue } from 'framer-motion';
 import type { Language, Book, ChatMessage, Annotation } from '../types';
 import { translations } from '../i18n/translations';
 import { storageService } from '../services/storageService';
@@ -98,6 +98,7 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
   const [currentPage, setCurrentPage] = useState(book.lastPage || 0);
   const [isLoading, setIsLoading] = useState(false);
   const [totalPages, setTotalPages] = useState(0);
+  
   const [activeTool, setActiveTool] = useState<Tool>('view');
   const [activeColor, setActiveColor] = useState(COLORS[0].hex);
   const [annotations, setAnnotations] = useState<Annotation[]>(book.annotations || []);
@@ -112,6 +113,7 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
   const [toolDock, setToolDock] = useState<'top' | 'bottom'>('bottom');
   const [startPos, setStartPos] = useState({ x: 0, y: 0 });
   const [currentRect, setCurrentRect] = useState<{ x: number, y: number, w: number, h: number } | null>(null);
+  
   const [editingAnnoId, setEditingAnnoId] = useState<string | null>(null);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [isGoToPageOpen, setIsGoToPageOpen] = useState(false);
@@ -161,6 +163,7 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
   const streamRef = useRef<MediaStream | null>(null);
   const peersRef = useRef<Record<string, Peer.Instance>>({});
   const isAdmin = socket && roomData?.adminId === userId;
+  
   const initialPinchDistance = useRef<number | null>(null);
   const initialScaleOnPinch = useRef<number>(1);
   const timerRef = useRef<number | null>(null);
@@ -171,6 +174,34 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
   onStatsUpdateRef.current = onStatsUpdate;
   onBackRef.current = onBack;
   const pageRef = useRef<HTMLDivElement>(null);
+  // إطار الصفحة المرجعي (نسبة 1:1.41 داخل الحاوية): كل التظليل/التسطير/التأطير تُحسب بالنسبة له،
+  // فلا تنزاح العلامات بين الوضع العادي ووضع الاستغراق (كانت تُحسب بالنسبة لحاوية بملء الشاشة).
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [frameBox, setFrameBox] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    const el = pageRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const cw = el.clientWidth, ch = el.clientHeight;
+      if (!cw || !ch) return;
+      const w = Math.min(cw, ch / 1.41);
+      setFrameBox(prev => (prev && Math.abs(prev.w - w) < 0.5 ? prev : { w, h: w * 1.41 }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isZenMode]);
+  // تحريك الصفحة المكبَّرة يميناً ويساراً (وأعلى/أسفل)
+  const panX = useMotionValue(0);
+  const panY = useMotionValue(0);
+  useEffect(() => { if (zoomScale <= 1.02) { panX.set(0); panY.set(0); } }, [zoomScale]); // eslint-disable-line react-hooks/exhaustive-deps
+  const panLimits = (() => {
+    const el = pageRef.current;
+    const w = el?.clientWidth || 0, h = el?.clientHeight || 0;
+    const mx = Math.max(0, (w * zoomScale - w) / 2), my = Math.max(0, (h * zoomScale - h) / 2);
+    return { left: -mx, right: mx, top: -my, bottom: my };
+  })();
   const containerRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
@@ -479,8 +510,9 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
     setIsGoToPageOpen(false); setTargetPageInput('');
   };
   const getRelativeCoords = (clientX: number, clientY: number) => {
-    if (!pageRef.current) return { x: 0, y: 0 };
-    const rect = pageRef.current.getBoundingClientRect();
+    const target = frameRef.current || pageRef.current;
+    if (!target) return { x: 0, y: 0 };
+    const rect = target.getBoundingClientRect();
     const rawX = ((clientX - rect.left) / rect.width) * 100;
     const rawY = ((clientY - rect.top) / rect.height) * 100;
     return { x: Math.max(0, Math.min(100, rawX)), y: Math.max(0, Math.min(100, rawY)) };
@@ -680,11 +712,12 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
         <div className={`w-full h-full flex items-center justify-center ${isZenMode ? 'p-0' : 'p-4 md:p-12'}`} onClick={() => isZenMode && handleUserActivity()}>
           <MotionDiv 
             ref={pageRef}
-            drag={activeTool === 'view' ? "x" : false}
-            dragConstraints={{ left: 0, right: 0 }}
-            dragElastic={0.2}
+            drag={activeTool === 'view' ? (zoomScale > 1.02 ? true : 'x') : false}
+            dragConstraints={zoomScale > 1.02 ? panLimits : { left: 0, right: 0, top: 0, bottom: 0 }}
+            dragElastic={zoomScale > 1.02 ? 0.08 : 0.2}
+            dragMomentum={zoomScale > 1.02}
             onDragEnd={(e: any, info: any) => {
-              if (activeTool !== 'view' || isPinching) return;
+              if (activeTool !== 'view' || isPinching || zoomScale > 1.02) return;
               const threshold = 50;
               if (info.offset.x < -threshold) handlePageChange(currentPage + 1);
               else if (info.offset.x > threshold) handlePageChange(currentPage - 1);
@@ -695,8 +728,9 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
             onTouchStart={handleTouchStart} 
             onTouchMove={handleTouchMove} 
             onTouchEnd={handleEnd} 
-            animate={{ scale: zoomScale }} className={`relative shadow-[0_0_100px_rgba(0,0,0,1)] overflow-hidden touch-none ${isZenMode ? 'h-full w-full rounded-none' : 'max-h-[85vh] w-auto aspect-[1/1.41] rounded-2xl md:rounded-3xl'}`} style={{ backgroundColor: isNightMode ? '#000000' : '#ffffff', transformOrigin: 'center center' }}
+            animate={{ scale: zoomScale }} className={`relative shadow-[0_0_100px_rgba(0,0,0,1)] overflow-hidden touch-none ${isZenMode ? 'h-full w-full rounded-none' : 'max-h-[85vh] w-auto aspect-[1/1.41] rounded-2xl md:rounded-3xl'}`} style={{ x: panX, y: panY, backgroundColor: isNightMode ? '#000000' : '#ffffff', transformOrigin: 'center center' }}
           >
+            <div ref={frameRef} className="relative" style={isZenMode && frameBox ? { width: frameBox.w, height: frameBox.h, position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' } : { width: '100%', height: '100%' }}>
             <AnimatePresence mode="wait">
               <MotionDiv key={currentPage} initial={{ x: direction * (isRTL ? -40 : 40), opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: direction * (isRTL ? 40 : -40), opacity: 0 }} transition={{ duration: 0.25 }} className="w-full h-full flex items-center justify-center">
                 {pages[currentPage] ? <img src={pages[currentPage]} className="w-full h-full object-contain pointer-events-none" style={{ filter: isNightMode ? 'invert(1) hue-rotate(180deg)' : 'none' }} alt={`Page ${currentPage + 1}`} /> : <div className="absolute inset-0 flex items-center justify-center"><div className="w-10 h-10 rounded-full border-[2.5px] border-white/[0.06] border-t-red-600 animate-spin" style={{ animationDuration: '0.8s' }} /></div>}
@@ -719,6 +753,7 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
               ))}
               {currentRect && <div className="absolute border-2 border-dashed pointer-events-none" style={{ left: `${currentRect.x}%`, top: `${currentRect.y}%`, width: `${currentRect.w}%`, height: activeTool === 'underline' ? '4px' : `${currentRect.h}%`, borderColor: activeColor, backgroundColor: activeTool === 'highlight' ? `${activeColor}22` : (activeTool === 'underline' ? activeColor : 'transparent') }} />}
             </div>
+            </div>
           </MotionDiv>
         </div>
       </main>
@@ -726,6 +761,7 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
         <AnimatePresence>
           {showControls && (
             <MotionDiv key="bottom-controls" initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: isDrawing || isPinching ? 0 : 1 }} exit={{ y: 20, opacity: 0 }} transition={{ duration: 0.12 }} style={{ pointerEvents: isDrawing || isPinching ? 'none' : 'auto' }} className="flex flex-col items-center gap-4 pointer-events-auto">
+              
               <div className="bg-red-600/10 border border-red-600/30 px-5 py-1.5 rounded-full backdrop-blur-xl flex items-center gap-2 shadow-2xl">
                  <Clock size={12} className="text-red-600 animate-pulse" />
                  <span className="text-[10px] md:text-xs font-black text-red-600 tracking-widest">{Math.floor(sessionSeconds/60)}m</span>
