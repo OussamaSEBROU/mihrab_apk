@@ -54,6 +54,26 @@ const AnnotationEditor: React.FC<Props> = ({ lang, annotation, colors, onCommit,
   const [color, setColor] = useState(annotation.color);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  // لوحة المفاتيح: ترفع البطاقة فوقها بدل أن تحجبها (visualViewport)
+  const [vp, setVp] = useState<{ kb: number; h: number }>({ kb: 0, h: 0 });
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const upd = () => {
+      const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      setVp(prev => (prev.kb === kb && prev.h === Math.round(vv.height) ? prev : { kb, h: Math.round(vv.height) }));
+    };
+    upd();
+    vv.addEventListener('resize', upd);
+    vv.addEventListener('scroll', upd);
+    return () => { vv.removeEventListener('resize', upd); vv.removeEventListener('scroll', upd); };
+  }, []);
+  const kbOpen = vp.kb > 80;
+  const bringIntoView = (el: HTMLElement | null) => {
+    if (!el) return;
+    window.setTimeout(() => { try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { /* noop */ } }, 280);
+  };
+
   // مراجع للقيم الحالية كي لا تتغير هوية الدوال أثناء الكتابة
   const draftRef = useRef<AnnotationPatch>({});
   const dirtyRef = useRef(false);
@@ -110,13 +130,14 @@ const AnnotationEditor: React.FC<Props> = ({ lang, annotation, colors, onCommit,
       className="fixed inset-0 z-[4000] bg-black/60 backdrop-blur-lg flex items-end md:items-center justify-center p-3 md:p-6 pointer-events-auto"
       dir={isRTL ? 'rtl' : 'ltr'}
       onClick={handleClose}
-      style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+      style={{ paddingBottom: kbOpen ? vp.kb + 8 : 'max(0.75rem, env(safe-area-inset-bottom))', transition: 'padding-bottom .15s ease' }}
     >
       <MotionDiv
         initial={{ y: 40, opacity: 0.6 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ type: 'spring', stiffness: 420, damping: 34 }}
         onClick={(e: React.MouseEvent) => e.stopPropagation()}
+        style={kbOpen ? { maxHeight: Math.max(240, vp.h - 20) } : undefined}
         className="w-full max-w-[420px] max-h-[92dvh] flex flex-col rounded-[2rem] border border-white/10 bg-black/55 backdrop-blur-2xl shadow-[0_30px_80px_rgba(0,0,0,0.75)] overflow-hidden"
       >
         {/* ── Header ── */}
@@ -161,6 +182,7 @@ const AnnotationEditor: React.FC<Props> = ({ lang, annotation, colors, onCommit,
               autoCorrect="off"
               spellCheck={false}
               onChange={(e) => { const v = e.target.value; setTitle(v); schedule({ title: v }); }}
+              onFocus={(e) => bringIntoView(e.currentTarget)}
               onBlur={flush}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); textRef.current?.focus(); } }}
               className="w-full rounded-2xl bg-white/[0.06] border border-white/10 px-4 py-3 text-[13px] font-bold text-white outline-none focus:border-white/30 focus:bg-white/[0.09] placeholder:text-white/20 transition-colors"
@@ -180,6 +202,7 @@ const AnnotationEditor: React.FC<Props> = ({ lang, annotation, colors, onCommit,
               rows={3}
               spellCheck={false}
               onChange={(e) => { const v = e.target.value; setText(v); schedule({ text: v }); }}
+              onFocus={(e) => bringIntoView(e.currentTarget)}
               onBlur={flush}
               className="w-full rounded-2xl bg-white/[0.06] border border-white/10 px-4 py-3 text-[13px] leading-relaxed font-medium text-white outline-none focus:border-white/30 focus:bg-white/[0.09] placeholder:text-white/20 resize-none transition-colors"
               style={{ minHeight: 92, maxHeight: 180 }}
