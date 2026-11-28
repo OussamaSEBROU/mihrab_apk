@@ -1656,7 +1656,7 @@ const App: React.FC = () => {
               <MotionDiv initial={{ scale: 0.9 }} animate={{ scale: 1 }} className="bg-[#0b140b] border border-white/10 p-10 rounded-[4rem] w-full max-w-md text-center">
                 <div className="w-20 h-20 rounded-full bg-red-600/10 flex items-center justify-center mx-auto mb-6"><Trash2 className="text-red-600" size={32} /></div>
                 <h2 className="text-2xl font-black text-white uppercase mb-4">{lang === 'ar' ? 'حذف الكتاب؟' : 'Delete Volume?'}</h2>
-                <p className="text-xs text-white/50 mb-8 leading-relaxed uppercase">{lang === 'ar' ? `هل أنت متأكد من حذف "${bookToDelete.title}"؟` : `Are you sure you want to erase "${bookToDelete.title}"?`}</p>
+                <p className="text-xs text-white/50 mb-8 leading-relaxed uppercase" style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>{lang === 'ar' ? `هل أنت متأكد من حذف "${bookToDelete.title}"؟` : `Are you sure you want to erase "${bookToDelete.title}"?`}</p>
                 <div className="space-y-4">
                   <input type="text" value={deleteConfirmInput} onChange={(e) => setDeleteConfirmInput(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-center text-white font-black" placeholder={lang === 'ar' ? 'امسح من المحراب' : 'DELETE'} />
                   <div className="flex gap-4">
