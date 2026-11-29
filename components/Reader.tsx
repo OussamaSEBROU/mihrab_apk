@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { motion, AnimatePresence, useMotionValue } from 'framer-motion';
+import { motion, AnimatePresence, useMotionValue, animate } from 'framer-motion';
 import type { Language, Book, ChatMessage, Annotation } from '../types';
 import { translations } from '../i18n/translations';
 import { storageService } from '../services/storageService';
@@ -192,16 +192,44 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
     ro.observe(el);
     return () => ro.disconnect();
   }, [isZenMode]);
-  // تحريك الصفحة المكبَّرة يميناً ويساراً (وأعلى/أسفل)
+  // ── زوم وتحريك بلا إعادة رسم: القيم الحيّة في motion values ومراجع، لا في state (ثبات تام أثناء اللمس) ──
+  const scaleMV = useMotionValue(1);
   const panX = useMotionValue(0);
   const panY = useMotionValue(0);
-  useEffect(() => { if (zoomScale <= 1.02) { panX.set(0); panY.set(0); } }, [zoomScale]); // eslint-disable-line react-hooks/exhaustive-deps
-  const panLimits = (() => {
+  const scaleRef = useRef(1);
+  const [isZoomed, setIsZoomed] = useState(false);
+  const gesture = useRef<{
+    mode: 'none' | 'pinch' | 'pan';
+    d0: number; s0: number; mid0: { x: number; y: number }; pan0: { x: number; y: number };
+    start: { x: number; y: number }; overX: number;
+  }>({ mode: 'none', d0: 1, s0: 1, mid0: { x: 0, y: 0 }, pan0: { x: 0, y: 0 }, start: { x: 0, y: 0 }, overX: 0 });
+  /** حدود التحريك: لا تخرج حافة الصفحة المكبَّرة إلى داخل الشاشة (لا فراغ خارج الصفحة) */
+  const clampPan = (x: number, y: number, s: number) => {
     const el = pageRef.current;
-    const w = el?.clientWidth || 0, h = el?.clientHeight || 0;
-    const mx = Math.max(0, (w * zoomScale - w) / 2), my = Math.max(0, (h * zoomScale - h) / 2);
-    return { left: -mx, right: mx, top: -my, bottom: my };
-  })();
+    const host = el?.parentElement;
+    if (!el || !host) return { x: 0, y: 0, ox: 0 };
+    const vw = host.clientWidth, vh = host.clientHeight;
+    const mx = Math.max(0, (el.offsetWidth * s - vw) / 2);
+    const my = Math.max(0, (el.offsetHeight * s - vh) / 2);
+    const cx = Math.max(-mx, Math.min(mx, x));
+    const cy = Math.max(-my, Math.min(my, y));
+    return { x: cx, y: cy, ox: x - cx };
+  };
+  const applyTransform = (s: number, x: number, y: number) => {
+    const c = clampPan(x, y, s);
+    scaleRef.current = s;
+    scaleMV.set(s); panX.set(c.x); panY.set(c.y);
+    const z = s > 1.02;
+    setIsZoomed(prev => (prev === z ? prev : z));
+    return c;
+  };
+  // تغيّر الزوم من خارج اللمس (تغيير الصفحة، الاستغراق): نعيد الضبط بسلاسة
+  useEffect(() => {
+    if (Math.abs(scaleRef.current - zoomScale) < 0.001) return;
+    scaleRef.current = zoomScale;
+    animate(scaleMV, zoomScale, { duration: 0.18 });
+    if (zoomScale <= 1.02) { animate(panX, 0, { duration: 0.18 }); animate(panY, 0, { duration: 0.18 }); setIsZoomed(false); }
+  }, [zoomScale]); // eslint-disable-line react-hooks/exhaustive-deps
   const containerRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
@@ -521,16 +549,40 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
     handleUserActivity();
     if (e.touches.length === 2) {
       const dist = Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY);
-      initialPinchDistance.current = dist; initialScaleOnPinch.current = zoomScale; setIsPinching(true); setIsDrawing(false); 
+      initialPinchDistance.current = dist; initialScaleOnPinch.current = scaleRef.current; setIsPinching(true); setIsDrawing(false);
+      gesture.current = {
+        ...gesture.current, mode: 'pinch', d0: Math.max(1, dist), s0: scaleRef.current,
+        mid0: { x: (e.touches[0].clientX + e.touches[1].clientX) / 2, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 },
+        pan0: { x: panX.get(), y: panY.get() }, overX: 0,
+      };
       return;
     }
-    if (activeTool !== 'view' && e.touches.length === 1) handleStart(e.touches[0].clientX, e.touches[0].clientY);
+    if (activeTool !== 'view' && e.touches.length === 1) { handleStart(e.touches[0].clientX, e.touches[0].clientY); return; }
+    // تحريك الصفحة المكبَّرة بإصبع واحد
+    if (activeTool === 'view' && e.touches.length === 1 && scaleRef.current > 1.02) {
+      gesture.current = { ...gesture.current, mode: 'pan', start: { x: e.touches[0].clientX, y: e.touches[0].clientY }, pan0: { x: panX.get(), y: panY.get() }, overX: 0 };
+    }
   };
   const handleTouchMove = (e: React.TouchEvent) => {
-    if (e.touches.length === 2 && initialPinchDistance.current !== null) {
+    if (e.touches.length === 2 && gesture.current.mode === 'pinch') {
+      const g = gesture.current;
       const dist = Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY);
-      const newScale = (dist / initialPinchDistance.current) * initialScaleOnPinch.current;
-      setZoomScale(Math.max(1, Math.min(newScale, 4))); return;
+      const s = Math.max(1, Math.min((dist / g.d0) * g.s0, 4));
+      const host = pageRef.current?.parentElement?.getBoundingClientRect();
+      const mid = { x: (e.touches[0].clientX + e.touches[1].clientX) / 2, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
+      if (host) {
+        // النقطة تحت الإصبعين تبقى تحتهما أثناء الزوم (ويتبع المنتصف إن تحرّكا)
+        const cx = host.left + host.width / 2, cy = host.top + host.height / 2;
+        const px = (g.mid0.x - cx - g.pan0.x) / g.s0, py = (g.mid0.y - cy - g.pan0.y) / g.s0;
+        applyTransform(s, mid.x - cx - px * s, mid.y - cy - py * s);
+      } else applyTransform(s, 0, 0);
+      return;
+    }
+    if (gesture.current.mode === 'pan' && e.touches.length === 1) {
+      const g = gesture.current;
+      const c = applyTransform(scaleRef.current, g.pan0.x + (e.touches[0].clientX - g.start.x), g.pan0.y + (e.touches[0].clientY - g.start.y));
+      g.overX = c.ox;   // مقدار السحب الزائد عن حافة الصفحة (للانتقال بين الصفحات)
+      return;
     }
     if (isDrawing && e.touches.length === 1) handleMove(e.touches[0].clientX, e.touches[0].clientY);
   };
@@ -553,6 +605,18 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
     setCurrentRect({ x: Math.min(startPos.x, currentX), y: Math.min(startPos.y, currentY), w: Math.abs(currentX - startPos.x), h: Math.abs(currentY - startPos.y) });
   };
   const handleEnd = () => {
+    const g = gesture.current;
+    if (g.mode === 'pinch') {
+      // نثبّت الحالة النهائية؛ قريب من 1 ⇒ نعيد الصفحة لموضعها بالكامل
+      if (scaleRef.current < 1.04) { applyTransform(1, 0, 0); setZoomScale(1); }
+      else setZoomScale(scaleRef.current);
+      g.mode = 'none';
+    } else if (g.mode === 'pan') {
+      g.mode = 'none';
+      // سحب زائد عن حافة الصفحة المكبَّرة ⇒ الصفحة التالية/السابقة
+      if (Math.abs(g.overX) > 70) { const goNext = g.overX < 0; g.overX = 0; handlePageChange(currentPage + (goNext ? 1 : -1)); }
+      g.overX = 0;
+    }
     if (isPinching) {
       setIsPinching(false);
       initialPinchDistance.current = null;
@@ -712,12 +776,11 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
         <div className={`w-full h-full flex items-center justify-center ${isZenMode ? 'p-0' : 'p-4 md:p-12'}`} onClick={() => isZenMode && handleUserActivity()}>
           <MotionDiv 
             ref={pageRef}
-            drag={activeTool === 'view' ? (zoomScale > 1.02 ? true : 'x') : false}
-            dragConstraints={zoomScale > 1.02 ? panLimits : { left: 0, right: 0, top: 0, bottom: 0 }}
-            dragElastic={zoomScale > 1.02 ? 0.08 : 0.2}
-            dragMomentum={zoomScale > 1.02}
+            drag={activeTool === 'view' && !isZoomed && !isPinching ? 'x' : false}
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={0.2}
             onDragEnd={(e: any, info: any) => {
-              if (activeTool !== 'view' || isPinching || zoomScale > 1.02) return;
+              if (activeTool !== 'view' || isPinching || isZoomed) return;
               const threshold = 50;
               if (info.offset.x < -threshold) handlePageChange(currentPage + 1);
               else if (info.offset.x > threshold) handlePageChange(currentPage - 1);
@@ -728,7 +791,7 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
             onTouchStart={handleTouchStart} 
             onTouchMove={handleTouchMove} 
             onTouchEnd={handleEnd} 
-            animate={{ scale: zoomScale }} className={`relative shadow-[0_0_100px_rgba(0,0,0,1)] overflow-hidden touch-none ${isZenMode ? 'h-full w-full rounded-none' : 'max-h-[85vh] w-auto aspect-[1/1.41] rounded-2xl md:rounded-3xl'}`} style={{ x: panX, y: panY, backgroundColor: isNightMode ? '#000000' : '#ffffff', transformOrigin: 'center center' }}
+            className={`relative shadow-[0_0_100px_rgba(0,0,0,1)] overflow-hidden touch-none ${isZenMode ? 'h-full w-full rounded-none' : 'max-h-[85vh] w-auto aspect-[1/1.41] rounded-2xl md:rounded-3xl'}`} style={{ x: panX, y: panY, scale: scaleMV, willChange: 'transform', backgroundColor: isNightMode ? '#000000' : '#ffffff', transformOrigin: 'center center' }}
           >
             <div ref={frameRef} className="relative" style={isZenMode && frameBox ? { width: frameBox.w, height: frameBox.h, position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' } : { width: '100%', height: '100%' }}>
             <AnimatePresence mode="wait">
