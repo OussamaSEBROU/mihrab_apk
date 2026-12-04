@@ -326,7 +326,7 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
                           {roleBadge.label}
                         </div>
                         {isOwnerOrAdmin && (
-                          <div className="text-[10px] font-bold text-white/30 normal-case tracking-normal mt-1">
+                          <div className="text-[10px] font-normal text-gray-500 normal-case tracking-normal mt-1">
                             {member.joinedAt ? `${isRTL ? 'انضمّ' : 'Joined'} ${new Date(member.joinedAt).toLocaleDateString(isRTL ? 'ar' : 'en')}` : ''}
                             {member.permissions && member.role !== 'member' && member.role !== 'owner' && member.role !== 'readonly'
                               ? ` · ${isRTL ? 'صلاحيات' : 'perms'} ${Object.values(member.permissions).filter(Boolean).length}/19` : ''}
