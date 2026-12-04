@@ -1,15 +1,25 @@
-// إشعار داخل التطبيق للأدمن/المنظّم فقط: «انضمّ فلان إلى منافستك».
-// يفحص منافساتي التي أنظّمها عند الفتح ثم كل دقيقتين (والتطبيق ظاهر). لا يرسل إشعار نظام والتطبيق مغلق.
+// تذكيرات عابرة داخل المحراب: «انضمّ فلان إلى منافستك» (للأدمن) و«قُبل طلبك في نادي …» (للمنضمّ).
+// تظهر شريطاً صغيراً أعلى الشاشة ثم تختفي وحدها (5 ثوانٍ) دون أن تحجب الواجهة.
+// الفحص عند الفتح ثم كل دقيقتين والتطبيق ظاهر؛ لا إشعار نظام والتطبيق مغلق.
 import React, { useEffect, useRef, useState } from 'react';
-import { UserPlus, X } from 'lucide-react';
+import { UserPlus, CheckCircle2 } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { challengeService } from '../services/challengeService';
+import { NOTICE_EVENT, NoticeDetail, pushNotice, checkAcceptedJoins } from '../services/joinInbox';
 
-interface Notice { id: string; names: string[]; bookTitle: string; clubName: string }
+const MotionDiv = motion.div as any;
+const SHOW_MS = 5000;
 
 const JoinNotice: React.FC<{ lang: 'ar' | 'en' }> = ({ lang }) => {
   const isRTL = lang === 'ar';
-  const [items, setItems] = useState<Notice[]>([]);
+  const [queue, setQueue] = useState<NoticeDetail[]>([]);
   const busy = useRef(false);
+
+  useEffect(() => {
+    const h = (e: Event) => setQueue(q => [...q, (e as CustomEvent<NoticeDetail>).detail]);
+    window.addEventListener(NOTICE_EVENT, h);
+    return () => window.removeEventListener(NOTICE_EVENT, h);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -17,35 +27,61 @@ const JoinNotice: React.FC<{ lang: 'ar' | 'en' }> = ({ lang }) => {
       if (busy.current || document.hidden) return;
       busy.current = true;
       try {
+        const accepted = await checkAcceptedJoins();
+        for (const name of accepted) {
+          if (!alive) return;
+          pushNotice({ kind: 'accepted', title: isRTL ? 'قُبل طلب انضمامك' : 'Your join request was accepted', sub: name });
+        }
         const found = await challengeService.checkNewJoiners();
-        if (alive && found.length) {
-          setItems(prev => [...prev, ...found.map(f => ({ ...f, id: Math.random().toString(36).slice(2) }))]);
+        for (const f of found) {
+          if (!alive) return;
+          const who = f.names.length > 2 ? `${f.names.slice(0, 2).join('، ')} +${f.names.length - 2}` : f.names.join(isRTL ? ' و ' : ' & ');
+          pushNotice({
+            kind: 'joined',
+            title: isRTL ? `انضمّ ${who} إلى منافستك` : `${who} joined your competition`,
+            sub: `${f.clubName ? f.clubName + ' · ' : ''}${f.bookTitle}`,
+          });
         }
       } catch {} finally { busy.current = false; }
     };
     const first = setTimeout(run, 6000);
     const iv = setInterval(run, 120000);
     return () => { alive = false; clearTimeout(first); clearInterval(iv); };
-  }, []);
+  }, [isRTL]);
 
-  if (!items.length) return null;
-  const n = items[0];
-  const who = n.names.length > 2 ? `${n.names.slice(0, 2).join('، ')} +${n.names.length - 2}` : n.names.join(isRTL ? ' و ' : ' & ');
-  const close = () => setItems(prev => prev.slice(1));
+  // كل تذكير يُعرض 5 ثوانٍ ثم يُزال، والتالي بعده
+  const head = queue[0];
+  useEffect(() => {
+    if (!head) return;
+    const t = setTimeout(() => setQueue(q => q.slice(1)), SHOW_MS);
+    return () => clearTimeout(t);
+  }, [head]);
 
   return (
-    <div
-      dir={isRTL ? 'rtl' : 'ltr'}
-      className="fixed left-4 right-4 z-[13000] bg-black/90 backdrop-blur-xl border border-emerald-500/25 p-4 rounded-2xl shadow-2xl flex items-start gap-3"
-      style={{ top: 'calc(env(safe-area-inset-top, 0px) + 16px)' }}
-    >
-      <div className="bg-emerald-600/20 p-2 rounded-full shrink-0"><UserPlus size={18} className="text-emerald-400" /></div>
-      <div className="flex-1 min-w-0">
-        <h4 className="text-white font-black text-sm truncate">{isRTL ? `انضمّ ${who} إلى منافستك` : `${who} joined your competition`}</h4>
-        <p className="text-white/50 text-xs mt-0.5 truncate">{n.clubName ? `${n.clubName} · ` : ''}{n.bookTitle}</p>
-        {items.length > 1 && <p className="text-emerald-400/70 text-[10px] font-bold mt-1">+{items.length - 1}</p>}
-      </div>
-      <button onClick={close} className="text-white/40 shrink-0" aria-label="close"><X size={16} /></button>
+    <div className="fixed left-0 right-0 z-[13000] flex justify-center px-4 pointer-events-none"
+      style={{ top: 'calc(env(safe-area-inset-top, 0px) + 12px)' }} dir={isRTL ? 'rtl' : 'ltr'}>
+      <AnimatePresence mode="wait">
+        {head && (
+          <MotionDiv
+            key={queue.length + head.title + (head.sub || '')}
+            initial={{ opacity: 0, y: -24, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -16 }}
+            transition={{ duration: 0.25 }}
+            className="pointer-events-auto max-w-sm w-full bg-black/85 backdrop-blur-xl border border-emerald-500/25 px-3 py-2.5 rounded-2xl shadow-xl flex items-center gap-3"
+            onClick={() => setQueue(q => q.slice(1))}
+          >
+            <div className="bg-emerald-600/20 p-1.5 rounded-full shrink-0">
+              {head.kind === 'accepted' ? <CheckCircle2 size={16} className="text-emerald-400" /> : <UserPlus size={16} className="text-emerald-400" />}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-white font-black text-xs truncate">{head.title}</div>
+              {head.sub && <div className="text-white/50 text-[10px] truncate">{head.sub}</div>}
+            </div>
+            {queue.length > 1 && <span className="text-emerald-400/70 text-[10px] font-bold shrink-0">+{queue.length - 1}</span>}
+          </MotionDiv>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
