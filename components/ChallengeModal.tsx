@@ -9,7 +9,7 @@ import {
   Globe, User, BookOpen, Share2, Flag, Link2, Users
 } from 'lucide-react';
 import type { Language, Book } from '../types';
-import { challengeService } from '../services/challengeService';
+import { challengeService, entryMatches } from '../services/challengeService';
 import { clubInviteCode } from '../services/clubInviteCode';
 import type { ChallengeIdentity, ClubBookEntry } from '../types/challenge';
 import type { ReadingClub } from '../types/readingClub';
@@ -157,7 +157,7 @@ export default function ChallengeModal({ lang, book, onClose, onChallengeReady }
     if (!name.trim() || !country) { setError(isRTL ? 'أدخل اسمك وبلدك أولاً' : 'Enter your name and country first'); return; }
     setIsLoading(true);
     setError('');
-    const r = await challengeService.joinClubBook({ name: name.trim(), country }, club, entry, book.id, book.title, book.author, isManager);
+    const r = await challengeService.joinClubBook({ name: name.trim(), country }, club, entry, book.id, book.title, book.author, isManager, (book as any).contentHash);
     setIsLoading(false);
     if (r.success) { onChallengeReady(); onClose(); }
     else setError(r.error || (isRTL ? 'تعذّر الانضمام' : 'Could not join'));
@@ -419,12 +419,14 @@ export default function ChallengeModal({ lang, book, onClose, onChallengeReady }
               <p className="text-xs font-bold text-white/60 leading-relaxed">
                 {isRTL ? `نادي «${pickData.club.name}» يضم عدة كتب. اختر الكتاب الذي تقرؤه:` : `"${pickData.club.name}" has several books. Pick the one you're reading:`}
               </p>
-              {pickData.books.map(b => (
+              {pickData.books.map(b => {
+                const ok = entryMatches(b, book.title, (book as any).contentHash);
+                return (
                 <button
                   key={b.key}
-                  disabled={isLoading}
+                  disabled={isLoading || !ok}
                   onClick={() => joinPicked(pickData.club, b, false)}
-                  className="w-full flex items-center gap-3 p-4 rounded-2xl bg-white/[0.04] border border-white/10 hover:bg-white/[0.08] transition-all text-start disabled:opacity-40"
+                  className="w-full flex items-center gap-3 p-4 rounded-2xl bg-white/[0.04] border border-white/10 hover:bg-white/[0.08] transition-all text-start disabled:opacity-30"
                 >
                   <BookOpen size={18} className="text-emerald-400 shrink-0" />
                   <span className="min-w-0 flex-1">
@@ -432,7 +434,13 @@ export default function ChallengeModal({ lang, book, onClose, onChallengeReady }
                     {b.author && <span className="block text-[9px] font-bold text-white/30 truncate">{b.author}</span>}
                   </span>
                 </button>
-              ))}
+                );
+              })}
+              {!pickData.books.some(b => entryMatches(b, book.title, (book as any).contentHash)) && (
+                <p className="text-[10px] font-bold text-amber-400/80 leading-relaxed">
+                  {isRTL ? 'الكتاب المفتوح لا يطابق أي كتاب في هذا النادي. افتح الكتاب نفسه (الملف ذاته) للانضمام.' : 'This book does not match any club book. Open the same book file to join.'}
+                </p>
+              )}
               <button
                 onClick={() => { setMode('choose'); setPickData(null); setError(''); }}
                 className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white font-black uppercase text-xs"
