@@ -894,15 +894,7 @@ export default function ClubDiscussion({ lang, club, userProfile, isOwner, isAdm
 
         {/* Textarea + Attach + Send */}
         <div className="flex items-end gap-2 p-3">
-          {!attachmentPreview && (
-            <>
-              <button onClick={() => fileInputRef.current?.click()} disabled={attachLoading}
-                className="text-gray-500 hover:text-red-500 p-2 rounded-full transition-colors shrink-0 disabled:opacity-50">
-                {attachLoading ? <Loader2 size={20} className="animate-spin" /> : <Paperclip size={20} />}
-              </button>
-              <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileSelect} />
-            </>
-          )}
+          {/* إرسال المرفقات معطَّل بطلب المالك (عرض المرفقات الواردة يبقى) */}
           {!attachmentPreview && (
             <textarea ref={textareaRef} value={body} onChange={handleBodyChange}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
