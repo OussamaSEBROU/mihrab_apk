@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { addPendingJoin } from '../../services/joinInbox';
 import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Loader2, Users, BookOpen, AlertCircle, CheckCircle, RefreshCw } from 'lucide-react';
 import { ReadingClub, ClubUserProfile } from '../../types/readingClub';
@@ -60,6 +61,7 @@ export default function ClubInvitePreview({ lang, inviteToken, userProfile, onJo
       if (res.ok && res.data) {
         if (res.data.status === 'pending') {
           setJoinStatus('pending');
+          addPendingJoin(inviteToken, preview?.group?.name || '');
         } else if (res.data.group) {
           onJoined(res.data.group);
         } else {
