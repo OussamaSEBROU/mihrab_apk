@@ -1095,6 +1095,31 @@ export const challengeService = {
     }
    }),
 
+  /**
+   * للأدمن/المنظّم فقط: يكتشف المنضمّين الجدد إلى منافساتي منذ آخر فحص.
+   * أول فحص لكل منافسة يحفظ الحاضرين دون إشعار (لئلا يُغرَق المنظّم بإشعارات قديمة).
+   */
+  checkNewJoiners: async (): Promise<{ names: string[]; bookTitle: string; clubName: string }[]> => {
+    const out: { names: string[]; bookTitle: string; clubName: string }[] = [];
+    const me = readingClubAuth.getLocalProfile()?.id || '';
+    if (!me) return out;
+    for (const c of getChallenges().filter(x => x.isOwner)) {
+      try {
+        const list = await challengeService.fetchLeaderboard(c.bookId);
+        const key = `mihrab_joiners_seen_${c.id}_${c.bookKey || ''}`;
+        let seen: string[] | null = null;
+        try { const raw = localStorage.getItem(key); seen = raw ? JSON.parse(raw) : null; } catch {}
+        const ids = list.map(p => p.userId);
+        if (seen) {
+          const fresh = list.filter(p => p.userId !== me && !seen!.includes(p.userId));
+          if (fresh.length) out.push({ names: fresh.map(p => p.name), bookTitle: c.bookTitle, clubName: c.clubName || '' });
+        }
+        try { localStorage.setItem(key, JSON.stringify(Array.from(new Set([...(seen || []), ...ids])))); } catch {}
+      } catch {}
+    }
+    return out;
+  },
+
   // ─── Get the PIN for sharing ────────────────────────────────
   getShareablePin: (bookId: string): string | null => {
     const challenge = getChallenges().find(c => c.bookId === bookId);
