@@ -47,6 +47,8 @@ export default function ReadingClubRoot({ lang, books, onBack, inviteToken, onOp
   useEffect(() => {
     if (inviteToken !== inviteTokenState) {
       setInviteTokenState(inviteToken);
+      // رابط دعوة وصل والنادي مفتوح أصلاً: ننتقل مباشرة لشاشة الانضمام
+      if (inviteToken && profile) setView('invite-preview');
     }
   }, [inviteToken]);
 
