@@ -350,17 +350,17 @@ export const Shelf: React.FC<ShelfProps> = React.memo(({ books, lang, activeInde
                     </button>
                   )}
 
-                  {/* Challenge book icon */}
+                  {/* Challenge book icon — أعلى البطاقة (بجانب التعديل والحذف) ليبقى قابلاً للضغط على كل الشاشات */}
                   {isCenter && onChallengeBook && (
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
                         onChallengeBook(book);
                       }}
-                      className="absolute bottom-3 right-3 p-2.5 rounded-full bg-black/40 backdrop-blur-sm text-white/20 hover:text-amber-400 hover:bg-black/70 active:text-amber-300 active:scale-90 transition-all duration-300 shadow-lg z-20 border border-white/[0.06] hover:border-amber-500/30"
-                      title={lang === 'ar' ? 'منافسة الكتاب' : 'Book Challenge'}
+                      aria-label={lang === 'ar' ? 'منافسة الكتاب' : 'Book Challenge'}
+                      className="absolute top-3 left-1/2 -translate-x-1/2 p-2 rounded-full bg-black/60 backdrop-blur-sm text-amber-400/80 hover:text-amber-400 hover:bg-black/80 active:scale-90 transition-all shadow-lg btn-press z-20 border border-amber-500/30"
                     >
-                      <Trophy size={12} />
+                      <Trophy size={13} />
                     </button>
                   )}
 
@@ -383,16 +383,6 @@ export const Shelf: React.FC<ShelfProps> = React.memo(({ books, lang, activeInde
           <p className="text-[9px] md:text-[11px] font-black text-red-600/80 uppercase tracking-[0.15em] mt-0.5 truncate">
             {books[activeIndex].author?.trim() ? books[activeIndex].author : (lang === 'ar' ? 'مؤلف مجهول' : 'Unknown Author')}
           </p>
-          {onChallengeBook && (
-            <button
-              onClick={() => onChallengeBook(books[activeIndex])}
-              className="inline-flex items-center gap-1.5 mt-1.5 px-3 py-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-400 text-[10px] font-black active:scale-95 transition-transform"
-              style={{ minHeight: 32 }}
-            >
-              <Trophy size={12} />
-              <span>{lang === 'ar' ? 'منافسة الكتاب' : 'Book Challenge'}</span>
-            </button>
-          )}
         </div>
       )}
 
