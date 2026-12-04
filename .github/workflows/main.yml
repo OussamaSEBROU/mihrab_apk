@@ -31,6 +31,33 @@ jobs:
           fi
       - name: Sync Capacitor
         run: npx cap sync android
+      # ── رابط الدعوة mihrab://club/invite/TOKEN يفتح التطبيق مباشرة ──
+      # يضيف intent-filter واحداً فقط داخل الـ manifest (لا يمسّ applicationId ولا التوقيع ولا versionCode).
+      # غير حاجب: إن فشل يُكمل البناء كالمعتاد، وهو آمن عند التكرار.
+      - name: Add Invite Deep Link
+        continue-on-error: true
+        shell: python
+        run: |
+          import re, sys
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p, encoding='utf-8').read()
+          if 'android:scheme="mihrab"' in s:
+              print('deep link already present - skipped'); sys.exit(0)
+          flt = (
+              '\n            <intent-filter>\n'
+              '                <action android:name="android.intent.action.VIEW" />\n'
+              '                <category android:name="android.intent.category.DEFAULT" />\n'
+              '                <category android:name="android.intent.category.BROWSABLE" />\n'
+              '                <data android:scheme="mihrab" android:host="club" />\n'
+              '            </intent-filter>\n        '
+          )
+          n = s.count('</activity>')
+          if n < 1:
+              print('no activity found - skipped'); sys.exit(0)
+          # أول activity = MainActivity في قالب Capacitor
+          s = s.replace('</activity>', flt + '</activity>', 1)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('deep link added to AndroidManifest.xml')
       - name: Generate Mobile Assets
         run: npm run mobile:assets
       # ══════════════════════════════════════════════════════════════
