@@ -25,6 +25,7 @@ import ChallengeModal from './components/ChallengeModal';
 import BookSearch from './components/BookSearch';
 import StorageFullDialog from './components/StorageFullDialog';
 import JoinNotice from './components/JoinNotice';
+import { clubInviteCode } from './services/clubInviteCode';
 import RenameDialog from './components/RenameDialog';
 import { findNameDuplicate } from './services/bookNames';
 import { ensureSpace, isQuotaError, reportStorageFull, installGlobalStorageGuard } from './services/storageGuard';
@@ -150,25 +151,22 @@ const App: React.FC = () => {
   useEffect(() => { installGlobalStorageGuard(); }, []);
 
   useEffect(() => {
+    // أي صيغة رابط دعوة: mihrab://club/invite/TOKEN أو https://…/join/TOKEN أو …/invite/TOKEN
+    const openInvite = (urlStr?: string) => {
+      try {
+        if (!urlStr || !/(\/invite\/|\/join\/|mihrab:\/\/club)/i.test(urlStr)) return;
+        const token = clubInviteCode.parse(urlStr.split('?')[0].split('#')[0]);
+        if (token) {
+          setClubInviteToken(token);
+          setView(ViewState.READING_CLUB);
+        }
+      } catch {}
+    };
     try {
       import('@capacitor/app').then(({ App: CapApp }) => {
-        CapApp.addListener('appUrlOpen', (data: any) => {
-          try {
-            if (data?.url) {
-              const urlStr = data.url;
-              if (urlStr.includes('/invite/') || urlStr.includes('mihrab://club')) {
-                const parts = urlStr.split('/invite/');
-                if (parts.length > 1) {
-                  const token = parts[1].split('?')[0].split('#')[0];
-                  if (token) {
-                    setClubInviteToken(token);
-                    setView(ViewState.READING_CLUB);
-                  }
-                }
-              }
-            }
-          } catch {}
-        });
+        CapApp.addListener('appUrlOpen', (data: any) => openInvite(data?.url));
+        // فتح التطبيق من الصفر بالضغط على الرابط
+        CapApp.getLaunchUrl().then((r: any) => openInvite(r?.url)).catch(() => {});
       }).catch(() => {});
     } catch {}
   }, []);
