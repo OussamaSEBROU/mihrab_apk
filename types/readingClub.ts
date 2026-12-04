@@ -204,7 +204,7 @@ export interface AuditLogEntry {
 export type ClubGroup = ReadingClub;
 
 // Internal navigation within Reading Club
-export type ClubView = 'list' | 'create' | 'page' | 'stages' | 'discussion' | 'quotes' | 'members' | 'settings' | 'admin' | 'audit' | 'invite-preview' | 'profile-setup';
+export type ClubView = 'list' | 'create' | 'page' | 'stages' | 'discussion' | 'quotes' | 'members' | 'settings' | 'admin' | 'audit' | 'invite-preview' | 'profile-setup' | 'organizer';
 
 // ══════════════════════════════════════════════════════════════
 // NULL-SAFE HELPER FUNCTIONS
