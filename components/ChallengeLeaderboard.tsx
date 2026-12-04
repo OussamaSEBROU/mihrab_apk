@@ -289,6 +289,13 @@ export default function ChallengeLeaderboard({ bookId, lang, isOpen, onToggle }:
                                 <Flame size={12} className="text-amber-500 shrink-0 animate-pulse" />
                               )}
                             </div>
+                            {p.isAdmin && (
+                              <div className="mb-1.5 -mt-0.5">
+                                <span className="inline-block px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/25 text-[8px] font-black text-emerald-400">
+                                  {isRTL ? 'أدمن' : 'Admin'}
+                                </span>
+                              </div>
+                            )}
                             <div className="flex items-center gap-3">
                               {/* Reading Time */}
                               <div className="flex items-center gap-1">
