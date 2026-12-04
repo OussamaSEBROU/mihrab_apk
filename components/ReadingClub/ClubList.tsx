@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Users, BookOpen, RefreshCw, Lock, Globe, User, UserPlus, Link2, Loader2, X, AlertCircle, Pencil, Trash2 } from 'lucide-react';
+import { Trophy, Plus, Users, BookOpen, RefreshCw, Lock, Globe, User, UserPlus, Link2, Loader2, X, AlertCircle, Pencil, Trash2 } from 'lucide-react';
 import ConfirmDialog from './shared/ConfirmDialog';
 import { ReadingClub, ClubUserProfile } from '../../types/readingClub';
 
@@ -13,6 +13,8 @@ interface ClubListProps {
   onCreateClub: () => void;
   onSelectClub: (club: ReadingClub) => void;
   onRefresh?: () => void;
+  /** لوحة المنظّم (للأدمن/المنظّم) */
+  onOpenOrganizer?: () => void;
   loading?: boolean;
   onJoinWithToken?: (token: string) => void;
   /** تعديل/حذف النادي (للمالك) */
@@ -27,6 +29,7 @@ export const ClubList: React.FC<ClubListProps> = ({
   onCreateClub, 
   onSelectClub, 
   onRefresh,
+  onOpenOrganizer,
   loading = false,
   onJoinWithToken,
   onEditClub,
@@ -131,6 +134,11 @@ export const ClubList: React.FC<ClubListProps> = ({
             {userProfile.nickname} • {lang === 'ar' ? 'الملف الشخصي' : 'Profile'}
           </p>
         </div>
+        {onOpenOrganizer && (
+          <button onClick={onOpenOrganizer} className="p-2 rounded-full hover:bg-white/5 text-amber-400" aria-label={lang === 'ar' ? 'لوحة المنظّم' : 'Organizer'}>
+            <Trophy className="w-5 h-5" />
+          </button>
+        )}
         {onRefresh && (
           <button 
             onClick={onRefresh}
@@ -179,6 +187,15 @@ export const ClubList: React.FC<ClubListProps> = ({
                 <UserPlus className="w-5 h-5 text-red-400" />
                 <span>{lang === 'ar' ? 'الانضمام إلى نادي' : 'JOIN A CLUB'}</span>
               </button>
+              {onOpenOrganizer && (
+                <button
+                  onClick={onOpenOrganizer}
+                  className="w-full px-6 py-3 bg-amber-900/20 hover:bg-amber-900/30 text-amber-300 border border-amber-500/25 rounded-lg font-black uppercase tracking-widest transition-colors flex items-center justify-center gap-2"
+                >
+                  <Trophy className="w-5 h-5" />
+                  <span>{lang === 'ar' ? 'لوحة المنظّم' : 'ORGANIZER PANEL'}</span>
+                </button>
+              )}
             </div>
           </div>
         ) : (
