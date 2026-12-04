@@ -30,6 +30,8 @@ export interface ChallengeParticipant {
   score: number;
   // سجل التقدّم عبر الزمن (اختياري — متوافق مع البيانات القديمة)
   history?: ChallengePoint[];
+  // منظّم/أدمن النادي (للشارة تحت الاسم)
+  isAdmin?: boolean;
 }
 
 export interface BookChallenge {
