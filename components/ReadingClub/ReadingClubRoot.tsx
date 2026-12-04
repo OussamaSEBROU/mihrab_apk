@@ -16,6 +16,7 @@ import ClubStages from './ClubStages';
 import ClubMembers from './ClubMembers';
 import ClubInvitePreview from './ClubInvitePreview';
 import ClubSettings from './ClubSettings';
+import OrganizerDashboard from './OrganizerDashboard';
 import { challengeService } from '../../services/challengeService';
 
 const MotionDiv = motion.div as any;
@@ -98,7 +99,7 @@ export default function ReadingClubRoot({ lang, books, onBack, inviteToken, onOp
     const handleBack = (e: any) => {
       if (view === 'list' || view === 'invite-preview') {
         onBack();
-      } else if (view === 'page' || view === 'create') {
+      } else if (view === 'page' || view === 'create' || view === 'organizer') {
         setView('list');
       } else if (view === 'settings') {
         setView('page');
@@ -134,7 +135,7 @@ export default function ReadingClubRoot({ lang, books, onBack, inviteToken, onOp
         <div className="flex items-center justify-between p-4 border-b border-white/10 bg-black/50 backdrop-blur-xl z-50">
           <button onClick={() => {
             if (view === 'list' || view === 'invite-preview') onBack();
-            else if (view === 'page' || view === 'create') setView('list');
+            else if (view === 'page' || view === 'create' || view === 'organizer') setView('list');
             else if (view === 'settings') setView('page');
             else setView('page');
           }} className="p-2 bg-white/5 rounded-full text-red-600">
@@ -189,6 +190,7 @@ export default function ReadingClubRoot({ lang, books, onBack, inviteToken, onOp
                 onCreateClub={() => setView('create')} 
                 onSelectClub={(c) => { setSelectedClub(c); setView('page'); }} 
                 onRefresh={refreshClubs}
+                onOpenOrganizer={() => setView('organizer')}
                 loading={loading}
                 onEditClub={(c) => { setSelectedClub(c); setView('settings'); }}
                 onDeleteClub={async (c) => {
@@ -205,6 +207,11 @@ export default function ReadingClubRoot({ lang, books, onBack, inviteToken, onOp
                   setView('invite-preview');
                 }}
               />
+            </MotionDiv>
+          )}
+          {view === 'organizer' && profile && (
+            <MotionDiv key="organizer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="h-full">
+              <OrganizerDashboard lang={lang} />
             </MotionDiv>
           )}
           {view === 'create' && profile && (
