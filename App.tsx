@@ -24,6 +24,7 @@ import ReadingClubRoot from './components/ReadingClub/ReadingClubRoot';
 import ChallengeModal from './components/ChallengeModal';
 import BookSearch from './components/BookSearch';
 import StorageFullDialog from './components/StorageFullDialog';
+import JoinNotice from './components/JoinNotice';
 import RenameDialog from './components/RenameDialog';
 import { findNameDuplicate } from './services/bookNames';
 import { ensureSpace, isQuotaError, reportStorageFull, installGlobalStorageGuard } from './services/storageGuard';
@@ -1668,6 +1669,7 @@ const App: React.FC = () => {
             </MotionDiv>
           )}
           <StorageFullDialog lang={lang as any} />
+          <JoinNotice lang={lang as any} />
           {renameTarget && (
             <RenameDialog
               lang={lang as any}
