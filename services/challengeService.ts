@@ -355,7 +355,8 @@ function fetchClubBoards(clubId: string, keys: string[]): Promise<Record<string,
         const cur = m?.get(uid);
         if (m && cur && cur.lastUpdated <= t) m.delete(uid);
       });
-      latest.forEach((m, k) => { out[k] = sortParticipants(Array.from(m.values())); });
+      const adminIds = await getAdminIds(clubId);
+      latest.forEach((m, k) => { out[k] = sortParticipants(Array.from(m.values()).map(p => ({ ...p, isAdmin: adminIds ? adminIds.has(p.userId) : p.isAdmin }))); });
     } catch {}
     return out;
   });
@@ -599,9 +600,11 @@ export const challengeService = {
         if (!registry.length) {
           return { success: false, error: 'هذا النادي لا يملك منافسات بعد — اطلب من المشرف إضافة الكتاب من صفحة النادي.' };
         }
+        // لا نختار كتاباً «وحيداً» تلقائياً: يجب أن يطابق كتابي كتاب النادي فعلاً (بصمة، ثم اسم)
         clubBook =
+          (bookMeta?.contentHash ? registry.find(b => b.hash === bookMeta.contentHash) : undefined) ||
           (bookMeta?.title ? registry.find(b => entryMatches(b, bookMeta.title!, bookMeta.contentHash)) : undefined) ||
-          (registry.length === 1 ? registry[0] : null);
+          null;
         if (!clubBook) {
           return { success: false, pending: { club: { _id: group._id, name: group.name, inviteCode: inviteToken }, books: registry } };
         }
@@ -809,8 +812,10 @@ export const challengeService = {
       });
 
       // دمج السجل السحابي مع المحلي (النافذة 200 رسالة قد لا تحمل كل التاريخ)
+      const adminIds = await getAdminIds(challenge.id);
       const withHistory = Array.from(latestByUser.values()).map(p => ({
         ...p,
+        isAdmin: adminIds ? adminIds.has(p.userId) : p.isAdmin,
         history: mergeHistory(p.history || [], seriesByUser.get(p.userId) || []),
       }));
       const participants = sortParticipants(withHistory);
@@ -1024,7 +1029,20 @@ export const challengeService = {
       const token = await clubInviteCode.ensure(club._id, club);
       if (!token) return { success: false, error: 'Failed to read club invite code' };
 
-      const { entry } = await challengeService.ensureClubBook(club._id, bookTitle, bookAuthor, contentHash);
+      // مالك النادي وحده يضيف كتباً جديدة؛ أي مشرف آخر ينظّم فقط على كتاب حدّده المالك (مطابقة البصمة ثم الاسم)
+      const me = readingClubAuth.getLocalProfile()?.id || '';
+      const isClubOwner = !!club.ownerId && club.ownerId === me;
+      let entry: ClubBookEntry | null = null;
+      if (isClubOwner) {
+        entry = (await challengeService.ensureClubBook(club._id, bookTitle, bookAuthor, contentHash)).entry;
+      } else {
+        const registry = withCurrentBook(await fetchClubBooks(club._id), club);
+        entry = (contentHash ? registry.find(b => b.hash === contentHash) : undefined) ||
+                registry.find(b => entryMatches(b, bookTitle, contentHash)) || null;
+        if (!entry) {
+          return { success: false, error: 'هذا الكتاب لا يطابق كتاب المنافسة الذي حدّده مالك النادي. افتح الكتاب نفسه (الملف ذاته) ثم أنشئ المنافسة.' };
+        }
+      }
       if (!entry) return { success: false, error: 'Failed to register book in club' };
 
       saveIdentity(identity);
@@ -1049,10 +1067,14 @@ export const challengeService = {
     bookId: string,
     bookTitle: string,
     bookAuthor: string,
-    isManager = false
+    isManager = false,
+    contentHash?: string
   ): Promise<{ success: boolean; challenge?: BookChallenge; error?: string }> =>
    once(`joinclub:${bookId}`, async () => {
     try {
+      if (!entryMatches(entry, bookTitle, contentHash)) {
+        return { success: false, error: 'كتابك لا يطابق هذا الكتاب في النادي — افتح الكتاب نفسه (الملف ذاته).' };
+      }
       if (!readingClubAuth.isLoggedIn()) {
         const reg = await readingClubAuth.register(identity.name, 0);
         if (!reg.success) return { success: false, error: reg.error || 'Registration failed' };
