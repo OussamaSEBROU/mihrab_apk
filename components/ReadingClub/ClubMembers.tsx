@@ -5,6 +5,7 @@ import { ReadingClub, ClubUserProfile, ClubMember, getMemberNickname, getMemberA
 import { clubMembersAPI, clubInvitesAPI } from '../../services/readingClubAPI';
 import ConfirmDialog from './shared/ConfirmDialog';
 import { clubInviteCode } from '../../services/clubInviteCode';
+import AdminPermissionsDialog from './AdminPermissionsDialog';
 
 const MotionDiv = motion.div as any;
 const AVATARS = ['📖','🌙','⭐','🔥','🌿','💎','🦋','🌸','🏔️','🌊','🎭','🕌'];
@@ -25,6 +26,7 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
   const [requests, setRequests] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [actionMemberId, setActionMemberId] = useState<string | null>(null);
+  const [permTarget, setPermTarget] = useState<ClubMember | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean; title: string; message: string; onConfirm: () => void;
   } | null>(null);
@@ -322,6 +324,13 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
                         <div className={`text-[10px] font-black uppercase tracking-widest border border-transparent rounded px-1 inline-block mt-1 ${roleBadge.color}`}>
                           {roleBadge.label}
                         </div>
+                        {isOwnerOrAdmin && (
+                          <div className="text-[10px] font-bold text-white/30 normal-case tracking-normal mt-1">
+                            {member.joinedAt ? `${isRTL ? 'انضمّ' : 'Joined'} ${new Date(member.joinedAt).toLocaleDateString(isRTL ? 'ar' : 'en')}` : ''}
+                            {member.permissions && member.role !== 'member' && member.role !== 'owner' && member.role !== 'readonly'
+                              ? ` · ${isRTL ? 'صلاحيات' : 'perms'} ${Object.values(member.permissions).filter(Boolean).length}/19` : ''}
+                          </div>
+                        )}
                       </div>
                     </div>
                     {isOwner && memberId !== userProfile.id && memberId !== (userProfile.serverUserId || '') && (
@@ -338,12 +347,18 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
                             <div className="fixed inset-0 z-[100]" onClick={() => setActionMemberId(null)} />
                             <div className={`absolute ${isRTL ? 'left-0' : 'right-0'} mt-2 w-48 bg-gray-800 border border-gray-700 rounded-xl shadow-lg z-[101] overflow-hidden`}>
                               {['full_admin', 'content_admin', 'member_admin', 'discussion_mod', 'admin'].includes(member.role) ? (
+                                <>
+                                <button onClick={() => { setActionMemberId(null); setPermTarget(member); }}
+                                  className={`w-full ${isRTL ? 'text-right' : 'text-left'} px-4 py-2 hover:bg-gray-700 text-sm`}>
+                                  {isRTL ? 'تعديل الصلاحيات' : 'Edit permissions'}
+                                </button>
                                 <button onClick={() => handleDemote(memberId)}
                                   className={`w-full ${isRTL ? 'text-right' : 'text-left'} px-4 py-2 hover:bg-gray-700 text-sm text-amber-400`}>
                                   {isRTL ? 'إنهاء الإشراف' : 'Remove as Admin'}
                                 </button>
+                                </>
                               ) : (
-                                <button onClick={() => handlePromote(memberId)}
+                                <button onClick={() => { setActionMemberId(null); setPermTarget(member); }}
                                   className={`w-full ${isRTL ? 'text-right' : 'text-left'} px-4 py-2 hover:bg-gray-700 text-sm`}>
                                   {isRTL ? 'ترقية لمدير' : 'Promote to Admin'}
                                 </button>
@@ -372,6 +387,27 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
           )}
         </div>
       </div>
+
+      {permTarget && (
+        <AdminPermissionsDialog
+          memberName={getMemberNickname(permTarget)}
+          initialRole={permTarget.role}
+          initialPerms={permTarget.permissions}
+          onClose={() => setPermTarget(null)}
+          onSave={async (role, perms) => {
+            const id = getMemberId(permTarget);
+            const wasAdmin = ['full_admin', 'content_admin', 'member_admin', 'discussion_mod', 'admin'].includes(permTarget.role);
+            const r1: any = await clubMembersAPI.changeRole(club._id, id, role, perms);
+            if (r1 && r1.ok === false) throw new Error(r1.error || 'تعذّر تغيير الرتبة');
+            // بعض السيرفرات تتجاهل الصلاحيات في تغيير الرتبة: نعيد تثبيتها صراحةً
+            try { await clubMembersAPI.updatePermissions(club._id, id, perms); } catch {}
+            const memRes = await clubMembersAPI.list(club._id);
+            setMembers(memRes.data || []);
+            setPermTarget(null);
+            showToast(wasAdmin ? (isRTL ? 'حُدّثت الصلاحيات' : 'Permissions updated') : (isRTL ? 'تمت الترقية' : 'Promoted'));
+          }}
+        />
+      )}
 
       {/* Confirm Dialog */}
       {confirmDialog && (
