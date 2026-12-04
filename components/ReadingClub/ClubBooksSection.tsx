@@ -142,7 +142,7 @@ export default function ClubBooksSection({ lang, club, canManage, books, onOpenB
     }
     setBusy(true);
     try {
-      const r = await challengeService.joinClubBook(identity, club, e, lib.id, lib.title, lib.author || '', canManage);
+      const r = await challengeService.joinClubBook(identity, club, e, lib.id, lib.title, lib.author || '', canManage, (lib as any).contentHash);
       if (r.success) { setMine(challengeService.getMyClubParticipation(club._id)); flash(isRTL ? 'انضممت للمنافسة' : 'Joined'); load(); }
       else flash(r.error || (isRTL ? 'تعذّر الانضمام' : 'Could not join'));
     } finally { setBusy(false); }
@@ -326,7 +326,7 @@ export default function ClubBooksSection({ lang, club, canManage, books, onOpenB
                       <p className="text-[10px] font-bold text-white/30 py-1">{isRTL ? 'لم يبدأ أحد بعد' : 'Nobody started yet'}</p>
                     ) : list.slice(0, 8).map((p, i) => (
                       <div key={p.userId} className="flex items-center justify-between text-[11px] font-bold">
-                        <span className="text-white/70 truncate"><span className="text-white/30 tabular-nums">{i + 1}.</span> {p.name}</span>
+                        <span className="text-white/70 truncate"><span className="text-white/30 tabular-nums">{i + 1}.</span> {p.name}{p.isAdmin && <span className="text-[8px] font-black text-emerald-400 border border-emerald-500/25 bg-emerald-500/15 rounded px-1 py-px" style={{ marginInlineStart: 6 }}>{isRTL ? 'أدمن' : 'Admin'}</span>}</span>
                         <span className="text-white tabular-nums shrink-0">{p.score} <span className="text-white/30">{isRTL ? 'نقطة' : 'pts'}</span> · {p.percentComplete}%</span>
                       </div>
                     ))}
