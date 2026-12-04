@@ -1,0 +1,22 @@
+<!--
+  أضِف هذين الـ intent-filter داخل <activity android:name=".MainActivity"> في
+  android/app/src/main/AndroidManifest.xml (مجلد android يُولَّد عندك بـ npx cap add android / sync).
+  بعدها: npx cap sync android ثم أعد بناء الـ APK.
+-->
+
+<!-- 1) رابط مخصص: mihrab://club/invite/TOKEN — يفتح التطبيق مباشرة -->
+<intent-filter>
+  <action android:name="android.intent.action.VIEW" />
+  <category android:name="android.intent.category.DEFAULT" />
+  <category android:name="android.intent.category.BROWSABLE" />
+  <data android:scheme="mihrab" android:host="club" />
+</intent-filter>
+
+<!-- 2) رابط https://sanctuary.app/join/TOKEN
+     يعمل فقط إن كنتَ تملك النطاق وتنشر ملف assetlinks.json عليه؛ وإلا يفتح المتصفح -->
+<intent-filter android:autoVerify="true">
+  <action android:name="android.intent.action.VIEW" />
+  <category android:name="android.intent.category.DEFAULT" />
+  <category android:name="android.intent.category.BROWSABLE" />
+  <data android:scheme="https" android:host="sanctuary.app" android:pathPrefix="/join" />
+</intent-filter>
