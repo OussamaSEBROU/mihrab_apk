@@ -102,7 +102,8 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
     const webUrl = `${window.location.origin}/join/${token}`;
     const text = isRTL ? `انضم لنادي "${club.name}" على تطبيق محراب!` : `Join "${club.name}" on Mihrab!`;
     if (navigator.share) {
-      navigator.share({ title: club.name, text, url: webUrl }).catch(() => {});
+      // الرابطان معاً: https (يُفتح بالضغط) وmihrab:// (يفتح التطبيق مباشرة عند تعريفه في أندرويد)
+      navigator.share({ title: club.name, text: `${text}\n${webUrl}\nmihrab://club/invite/${token}` }).catch(() => {});
     } else {
       copyInviteLink();
     }
