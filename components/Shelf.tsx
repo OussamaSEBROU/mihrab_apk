@@ -383,6 +383,16 @@ export const Shelf: React.FC<ShelfProps> = React.memo(({ books, lang, activeInde
           <p className="text-[9px] md:text-[11px] font-black text-red-600/80 uppercase tracking-[0.15em] mt-0.5 truncate">
             {books[activeIndex].author?.trim() ? books[activeIndex].author : (lang === 'ar' ? 'مؤلف مجهول' : 'Unknown Author')}
           </p>
+          {onChallengeBook && (
+            <button
+              onClick={() => onChallengeBook(books[activeIndex])}
+              className="inline-flex items-center gap-1.5 mt-1.5 px-3 py-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-400 text-[10px] font-black active:scale-95 transition-transform"
+              style={{ minHeight: 32 }}
+            >
+              <Trophy size={12} />
+              <span>{lang === 'ar' ? 'منافسة الكتاب' : 'Book Challenge'}</span>
+            </button>
+          )}
         </div>
       )}
 
