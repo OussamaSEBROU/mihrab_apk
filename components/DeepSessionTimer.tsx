@@ -433,7 +433,7 @@ const DeepSessionTimer: React.FC<DeepSessionTimerProps> = ({
                 </p>
                 {progressPercent < 80 && (
                   <p className="text-[8px] text-red-400/80 mt-2 font-bold">
-                    {isRTL ? '⚠️ لم تبلغ عتبة الـ 80% — لن تُحتسب المكافآت' : '⚠️ Below 80% threshold — no rewards'}
+                    {isRTL ? 'لم تبلغ عتبة الـ 80% — لن تُحتسب المكافآت' : 'Below 80% threshold — no rewards'}
                   </p>
                 )}
               </div>
