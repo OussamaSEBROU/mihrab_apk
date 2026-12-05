@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, ArrowRight, Save, Trash2, Loader2, AlertCircle, BookOpen, Eye, EyeOff, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Save, Trash2, Loader2, AlertCircle, BookOpen, Eye, EyeOff, X, Lock, Globe, User } from 'lucide-react';
 import { ReadingClub, ClubUserProfile } from '../../types/readingClub';
 import { clubGroupsAPI, clubBookAPI } from '../../services/readingClubAPI';
 import ConfirmDialog from './shared/ConfirmDialog';
@@ -217,13 +217,13 @@ export default function ClubSettings({ lang, club, userProfile, isOwner, books, 
             <>
               <div className="grid grid-cols-3 gap-2">
                 {([
-                  { id: 'private', icon: '🔒', ar: 'خاص', en: 'Private' },
-                  { id: 'public', icon: '🌐', ar: 'عام', en: 'Public' },
-                  { id: 'personal', icon: '👤', ar: 'شخصي', en: 'Personal' },
+                  { id: 'private', icon: <Lock size={16} className="mx-auto" />, ar: 'خاص', en: 'Private' },
+                  { id: 'public', icon: <Globe size={16} className="mx-auto" />, ar: 'عام', en: 'Public' },
+                  { id: 'personal', icon: <User size={16} className="mx-auto" />, ar: 'شخصي', en: 'Personal' },
                 ] as const).map(o => (
                   <button key={o.id} type="button" onClick={() => setPrivacy(o.id)}
                     className={`py-3 rounded-xl border text-xs font-black transition-colors ${privacy === o.id ? 'bg-red-900/20 border-red-500 text-white' : 'bg-black/30 border-white/10 text-gray-500 hover:border-white/30'}`}>
-                    <span className="block text-base mb-0.5">{o.icon}</span>{isRTL ? o.ar : o.en}
+                    <span className="block mb-1">{o.icon}</span>{isRTL ? o.ar : o.en}
                   </button>
                 ))}
               </div>
@@ -235,9 +235,9 @@ export default function ClubSettings({ lang, club, userProfile, isOwner, books, 
             </>
           ) : (
             <div className="bg-black/50 border border-white/10 rounded-lg py-3 px-4 text-gray-400 text-sm">
-              {club.privacy === 'private' ? (isRTL ? '🔒 خاص — بالدعوة فقط' : '🔒 Private — Invite only') :
-               club.privacy === 'public' ? (isRTL ? '🌐 عام — أي شخص يمكنه الانضمام' : '🌐 Public — Anyone can join') :
-               (isRTL ? '👤 شخصي' : '👤 Personal')}
+              {club.privacy === 'private' ? (isRTL ? 'خاص — بالدعوة فقط' : 'Private — Invite only') :
+               club.privacy === 'public' ? (isRTL ? 'عام — أي شخص يمكنه الانضمام' : 'Public — Anyone can join') :
+               (isRTL ? 'شخصي' : 'Personal')}
             </div>
           )}
         </div>
