@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, MoreVertical, Copy, Loader2, Check, X, Share2, Link2 } from 'lucide-react';
 import { ReadingClub, ClubUserProfile, ClubMember, getMemberNickname, getMemberAvatar, getMemberId } from '../../types/readingClub';
-import { clubMembersAPI, clubInvitesAPI } from '../../services/readingClubAPI';
+import { clubMembersAPI, clubInvitesAPI, clubGroupsAPI } from '../../services/readingClubAPI';
 import ConfirmDialog from './shared/ConfirmDialog';
 import { clubInviteCode } from '../../services/clubInviteCode';
 import AdminPermissionsDialog from './AdminPermissionsDialog';
@@ -47,7 +47,20 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
         setMembers(memRes.data || []);
         if (isOwner) {
           const reqRes = await clubInvitesAPI.getJoinRequests(club._id);
-          setRequests(reqRes.data || []);
+          let pending: any[] = reqRes.data || [];
+          // الانضمام مباشر بالرابط: نُلغي شرط الموافقة في النادي، ونقبل أي طلبات معلّقة سابقة تلقائياً
+          if (club.joinApprovalRequired !== false) {
+            clubGroupsAPI.updateGroup(club._id, { joinApprovalRequired: false } as any).catch(() => {});
+          }
+          if (pending.length) {
+            for (const r of pending) {
+              try { await clubInvitesAPI.handleJoinRequest(club._id, r._id, 'approve'); } catch {}
+            }
+            pending = [];
+            const again = await clubMembersAPI.list(club._id);
+            setMembers(again.data || []);
+          }
+          setRequests(pending);
         }
       } catch (err) { console.error(err); }
       finally { setIsLoading(false); }
