@@ -5,6 +5,7 @@
 
 import { readingClubAuth } from './readingClubAuth';
 import { clubGroupsAPI, clubInvitesAPI, clubMembersAPI, clubMessagesAPI } from './readingClubAPI';
+import { addPendingJoin } from './joinInbox';
 import { readingClubSync } from './readingClubSync';
 import { clubInviteCode } from './clubInviteCode';
 import { storageService } from './storageService';
@@ -525,6 +526,8 @@ export const challengeService = {
     bookMeta?: { title?: string; author?: string; contentHash?: string }
   ): Promise<{
     success: boolean; challenge?: BookChallenge; error?: string;
+    /** الطلب أُرسل وينتظر موافقة المشرف (ليس خطأً في الرمز) */
+    awaitingApproval?: boolean;
     /** النادي يضم عدة كتب ولم يُحسم أيها كتابك: يختار المستخدم */
     pending?: { club: { _id: string; name: string; inviteCode: string }; books: ClubBookEntry[] };
   }> =>
@@ -581,9 +584,24 @@ export const challengeService = {
         return { success: false, error: joinData.message || 'Could not join challenge' };
       }
 
-      const group = joinData.group;
+      // النادي يتطلب موافقة المشرف: الرمز صحيح لكن الطلب «قيد المراجعة» (لا يُرجع السيرفر بيانات النادي)
+      if (joinData.status === 'pending' || (joinData as any).status === 'requested') {
+        addPendingJoin(inviteToken, '');
+        return { success: false, awaitingApproval: true, error: 'تم إرسال طلب انضمامك إلى مشرف النادي، وهو بانتظار الموافقة. ستصلك رسالة داخل التطبيق عند قبوله، ثم ادخل المنافسة من صفحة النادي.' };
+      }
+
+      let group = joinData.group;
       if (!group) {
-        return { success: false, error: 'Challenge not found' };
+        // عضو أصلاً أو استجابة بلا بيانات: نحدّد النادي من أنديتي بالرمز نفسه بدل افتراض أن الرمز خاطئ
+        try {
+          const mine: any = await clubGroupsAPI.getMyGroups();
+          group = (mine?.ok && Array.isArray(mine.data))
+            ? mine.data.find((c: any) => (c.inviteCode || '').toLowerCase() === inviteToken.toLowerCase())
+            : undefined;
+        } catch {}
+        if (!group) {
+          return { success: false, error: 'تعذّر تحديد النادي من هذا الرمز. تأكد أن طلبك قُبل، أو اطلب رابطاً جديداً من المنظّم.' };
+        }
       }
 
       // لا نمنع الانضمام أبداً عند اختلاف معرّف الكتاب: المعرّف مشتق من بصمة ملف PDF، فتختلف
