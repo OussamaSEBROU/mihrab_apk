@@ -8,7 +8,7 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Trophy, Clock, BookOpen, X,
-  Loader2, LogOut, Star, Users, Target, Flame, Link2, Check
+  Loader2, LogOut, Star, Users, Target, Flame, Link2, Check, Medal
 } from 'lucide-react';
 import type { Language } from '../types';
 import { challengeService } from '../services/challengeService';
@@ -26,7 +26,7 @@ const FLAG_EMOJIS: Record<string, string> = {
   AU: '🇦🇺', OTHER: '🌍',
 };
 
-const RANK_MEDALS = ['🥇', '🥈', '🥉'];
+const RANK_MEDAL_COLORS = ['#f5b301', '#c0c6cc', '#cd7f32'];
 const RANK_COLORS = ['#f59e0b', '#94a3b8', '#cd7f32'];
 
 interface Props {
@@ -263,7 +263,7 @@ export default function ChallengeLeaderboard({ bookId, lang, isOpen, onToggle }:
                             isTop3 ? 'bg-black/30' : 'bg-white/[0.03]'
                           }`} style={isTop3 ? { border: `1.5px solid ${rankColor}40` } : {}}>
                             {isTop3 ? (
-                              <span className="text-xl leading-none">{RANK_MEDALS[idx]}</span>
+                              <Medal size={22} style={{ color: RANK_MEDAL_COLORS[idx] }} />
                             ) : (
                               <span className="text-xs font-black text-white/25">
                                 #{idx + 1}
