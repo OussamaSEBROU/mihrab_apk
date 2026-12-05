@@ -121,7 +121,9 @@ export default function ChallengeModal({ lang, book, onClose, onChallengeReady }
 
     setIsLoading(false);
     if (result.success && result.pin) {
-      setGeneratedPin(result.challenge?.inviteToken || result.pin || '');
+      // الرمز الحقيقي للدعوة؛ الـ PIN (6 أرقام) لا يصلح رابطاً لصديقك، فنجلب/ننشئ الرمز الحقيقي قبل اللجوء إليه
+      const realToken = (result.challenge?.id ? await challengeService.getLiveInviteCode(result.challenge.id) : '') || result.challenge?.inviteToken || (result.challenge?.id ? await clubInviteCode.ensure(result.challenge.id) : '') || '';
+      setGeneratedPin(realToken || result.pin || '');
       setMode('success');
     } else {
       setError(result.error || (isRTL ? 'فشل إنشاء المنافسة' : 'Failed to create challenge'));
@@ -145,10 +147,13 @@ export default function ChallengeModal({ lang, book, onClose, onChallengeReady }
       setMode('pick');
     } else {
       const raw = result.error || '';
+      const typed = clubInviteCode.parse(pin.trim());
       setError(
-        !raw || /not found|404|invalid/i.test(raw)
-          ? (isRTL ? 'رمز المنافسة غير صحيح — الصق الرمز كاملاً أو رابط الدعوة' : 'Invalid challenge code — paste the full code or invite link')
-          : raw
+        /^\d{6}$/.test(typed)
+          ? (isRTL ? 'هذا رمز مختصر من 6 أرقام يعمل على جهاز المنظّم فقط. اطلب منه «Copy link» أو الرمز الكامل.' : 'This 6-digit short code only works on the organizer\'s device. Ask for the full link or code.')
+          : !raw || /not found|404|invalid/i.test(raw)
+            ? (isRTL ? `رمز المنافسة غير صحيح أو انتهت صلاحيته — اطلب رابطاً جديداً من المنظّم${raw ? ` (${raw.slice(0, 60)})` : ''}` : `Invalid or expired code — ask the organizer for a new link${raw ? ` (${raw.slice(0, 60)})` : ''}`)
+            : raw
       );
     }
   }, [name, country, pin, book, isRTL, onClose, onChallengeReady]);
