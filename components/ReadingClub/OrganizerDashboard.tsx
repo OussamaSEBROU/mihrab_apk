@@ -1,6 +1,6 @@
 // لوحة المنظّم: كل ما أديره من أندية ومنافسات، مع تفاصيل المتنافسين وفريق الإشراف وتصدير CSV.
 import React, { useEffect, useState, useCallback } from 'react';
-import { Loader2, Download, RefreshCw, ChevronDown, ChevronUp, Trophy, Users, Clock, BookOpen } from 'lucide-react';
+import { Loader2, Download, RefreshCw, ChevronDown, ChevronUp, Trophy, Users, Clock, BookOpen, TrendingUp, CheckCircle2, Star, Landmark } from 'lucide-react';
 import {
   buildOrganizerReport, toCsv, exportCsv, OrganizerReport,
   COMPETITION_COLS, PARTICIPANT_COLS, MEMBER_COLS,
@@ -96,7 +96,7 @@ const OrganizerDashboard: React.FC<{ lang: 'ar' | 'en' }> = () => {
             <div className="text-sm font-black text-white">{b.book}</div>
             <div>{b.author}</div>
             <div className="mt-1 text-red-400/80">{Array.from(b.clubs).join('، ')}</div>
-            <div className="mt-1 flex gap-3"><span>👥 {b.people}</span><span>⏱ {b.minutes} د</span><span>📈 {b.pct}%</span></div>
+            <div className="mt-1 flex gap-3"><span className="inline-flex items-center gap-1"><Users size={11} />{b.people}</span><span className="inline-flex items-center gap-1"><Clock size={11} />{b.minutes} د</span><span className="inline-flex items-center gap-1"><TrendingUp size={11} />{b.pct}%</span></div>
           </div>
         ))}
 
@@ -126,7 +126,7 @@ const OrganizerDashboard: React.FC<{ lang: 'ar' | 'en' }> = () => {
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-black text-white truncate">{p.name} <span className="text-white/30 text-[10px]">{p.country}</span></div>
                   <div className="text-[10px] font-bold text-white/50 mt-1 flex flex-wrap gap-x-3">
-                    <span>📚 {p.books.length} كتاب</span><span>⏱ {p.minutes} د</span><span>⭐ {p.stars}</span><span>🏛 {p.clubs.size} نادٍ</span>
+                    <span className="inline-flex items-center gap-1"><BookOpen size={11} />{p.books.length} كتاب</span><span className="inline-flex items-center gap-1"><Clock size={11} />{p.minutes} د</span><span className="inline-flex items-center gap-1"><Star size={11} />{p.stars}</span><span className="inline-flex items-center gap-1"><Landmark size={11} />{p.clubs.size} نادٍ</span>
                   </div>
                 </div>
                 {isOpen ? <ChevronUp size={16} className="text-white/30 shrink-0" /> : <ChevronDown size={16} className="text-white/30 shrink-0" />}
@@ -205,10 +205,10 @@ const OrganizerDashboard: React.FC<{ lang: 'ar' | 'en' }> = () => {
                     {c.club} · {c.kind === 'club' ? 'نادٍ' : 'منافسة مستقلة'} · دوري: {ROLE_AR[c.myRole] || c.myRole || 'منظّم'}
                   </div>
                   <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-[10px] font-bold text-white/50">
-                    <span>👥 {c.participants}</span>
-                    <span>⏱ {c.totalMinutes} د</span>
-                    <span>📈 {c.avgPercent}%</span>
-                    <span>✅ {c.finished}</span>
+                    <span className="inline-flex items-center gap-1"><Users size={11} />{c.participants}</span>
+                    <span className="inline-flex items-center gap-1"><Clock size={11} />{c.totalMinutes} د</span>
+                    <span className="inline-flex items-center gap-1"><TrendingUp size={11} />{c.avgPercent}%</span>
+                    <span className="inline-flex items-center gap-1"><CheckCircle2 size={11} />{c.finished}</span>
                   </div>
                 </div>
                 {isOpen ? <ChevronUp size={16} className="text-white/30 shrink-0" /> : <ChevronDown size={16} className="text-white/30 shrink-0" />}
@@ -233,7 +233,7 @@ const OrganizerDashboard: React.FC<{ lang: 'ar' | 'en' }> = () => {
                         <span>ص {p.currentPage}/{p.totalPages || '?'}</span>
                         <span>{p.percent}%</span>
                         <span>{p.minutes} د</span>
-                        <span>⭐ {p.stars}</span>
+                        <span className="inline-flex items-center gap-1"><Star size={11} />{p.stars}</span>
                         <span className="text-white/30">{p.lastUpdated}</span>
                       </div>
                     </div>
