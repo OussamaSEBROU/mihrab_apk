@@ -147,6 +147,7 @@ export default function ChallengeModal({ lang, book, onClose, onChallengeReady }
       setMode('pick');
     } else {
       const raw = result.error || '';
+      if (result.awaitingApproval) { setError(raw); return; }
       const typed = clubInviteCode.parse(pin.trim());
       setError(
         /^\d{6}$/.test(typed)
