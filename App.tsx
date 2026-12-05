@@ -331,7 +331,7 @@ const App: React.FC = () => {
       // إشعار المستخدم في حال نجاح الاستعادة لإعادة الطمأنينة
       if (recoveryResult.booksRecovered > 0) {
         setToastMessage({
-          text: `✅ تم استعادة ${recoveryResult.booksRecovered} كتاب بنجاح!`,
+          text: `تم استعادة ${recoveryResult.booksRecovered} كتاب بنجاح!`,
           detail: 'لقد استرجعنا بياناتك من النسخة الاحتياطية الآمنة.',
           type: 'success'
         });
@@ -533,8 +533,8 @@ const App: React.FC = () => {
     if (!newBookTitle.trim() || !newBookAuthor.trim() || !pendingFileData) {
       if (pendingFileData && (!newBookTitle.trim() || !newBookAuthor.trim())) {
         alert(lang === 'ar'
-          ? '⚠️ يجب كتابة اسم الكتاب واسم الكاتب بدقة قبل الإضافة'
-          : '⚠️ You must enter the book title and author name accurately before adding');
+          ? 'يجب كتابة اسم الكتاب واسم الكاتب بدقة قبل الإضافة'
+          : 'You must enter the book title and author name accurately before adding');
       }
       return;
     }
@@ -794,7 +794,7 @@ const App: React.FC = () => {
         setShowBookImportShelfSelect(true);
         setShowImportModal(false);
         showToast(
-          lang === 'ar' ? '📖 كتاب واحد — اختر الرف المستهدف' : '📖 Single book detected — select target shelf',
+          lang === 'ar' ? 'كتاب واحد — اختر الرف المستهدف' : 'Single book detected — select target shelf',
           'success'
         );
       } else {
@@ -1601,8 +1601,8 @@ const App: React.FC = () => {
                       if (!newBookTitle.trim() || !newBookAuthor.trim() || !pendingFileData) {
                         if (pendingFileData) {
                           alert(lang === 'ar'
-                            ? '⚠️ يجب كتابة اسم الكتاب واسم الكاتب بدقة قبل الإضافة'
-                            : '⚠️ Please enter both book title and author name');
+                            ? 'يجب كتابة اسم الكتاب واسم الكاتب بدقة قبل الإضافة'
+                            : 'Please enter both book title and author name');
                         }
                         return;
                       }
