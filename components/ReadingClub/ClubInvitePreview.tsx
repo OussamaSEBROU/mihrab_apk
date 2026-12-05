@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { addPendingJoin } from '../../services/joinInbox';
 import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Loader2, Users, BookOpen, AlertCircle, CheckCircle, RefreshCw } from 'lucide-react';
@@ -25,6 +25,8 @@ export default function ClubInvitePreview({ lang, inviteToken, userProfile, onJo
   const [joinStatus, setJoinStatus] = useState('');
   // اسم المنضمّ يُكتب قبل الانضمام (يُعرض للأعضاء)
   const [nickname, setNickname] = useState(userProfile?.nickname || '');
+
+  const autoTried = useRef('');
 
   const fetchPreview = async () => {
     setIsLoading(true);
@@ -76,6 +78,14 @@ export default function ClubInvitePreview({ lang, inviteToken, userProfile, onJo
       setIsJoining(false);
     }
   };
+
+  // انضمام مباشر: بمجرد فتح الرابط وتوفر اسم المستخدم ينضم دون ضغطة تأكيد (مرة لكل رابط)
+  useEffect(() => {
+    if (preview && !isJoining && !joinStatus && userProfile?.nickname?.trim() && autoTried.current !== inviteToken) {
+      autoTried.current = inviteToken;
+      handleJoin();
+    }
+  }, [preview, userProfile, inviteToken]);
 
   return (
     <div className="flex flex-col h-full bg-[#000a00] text-white" dir={isRTL ? 'rtl' : 'ltr'}>
