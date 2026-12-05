@@ -252,25 +252,40 @@ function writeBooksCache(clubId: string, books: ClubBookEntry[], at: number) {
   try { localStorage.setItem(BOOKS_KEY(clubId), JSON.stringify({ books, at })); } catch {}
 }
 
-const _adminCache = new Map<string, { ids: Set<string> | null; at: number }>();
-async function getAdminIds(clubId: string): Promise<Set<string> | null> {
-  const hit = _adminCache.get(clubId);
-  if (hit && Date.now() - hit.at < 60000) return hit.ids;
-  let ids: Set<string> | null = null;
+const _memberCache = new Map<string, { admins: Set<string> | null; active: Set<string> | null; at: number }>();
+async function getMemberSets(clubId: string): Promise<{ admins: Set<string> | null; active: Set<string> | null }> {
+  const hit = _memberCache.get(clubId);
+  if (hit && Date.now() - hit.at < 60000) return hit;
+  let admins: Set<string> | null = null;
+  let active: Set<string> | null = null;
   try {
     const res: any = await clubMembersAPI.list(clubId);
     if (res?.ok && Array.isArray(res.data)) {
-      ids = new Set<string>();
+      admins = new Set<string>();
+      active = new Set<string>();
       for (const m of res.data) {
-        if (m.status && m.status !== 'active' && m.status !== 'muted') continue;
-        if (!ADMIN_ROLES.includes(m.role)) continue;
+        if (m.status && m.status !== 'active' && m.status !== 'muted') continue;   // مُزال/محظور/غادر
         const uid = m.userId && typeof m.userId === 'object' ? m.userId._id : m.userId;
-        if (uid) ids.add(uid);
+        if (!uid) continue;
+        active.add(uid);
+        if (ADMIN_ROLES.includes(m.role)) admins.add(uid);
       }
+      if (active.size === 0) { admins = null; active = null; }   // قائمة فارغة مريبة: لا نُخفي أحداً
     }
   } catch {}
-  _adminCache.set(clubId, { ids, at: Date.now() });
-  return ids;
+  const v = { admins, active, at: Date.now() };
+  _memberCache.set(clubId, v);
+  return v;
+}
+async function getAdminIds(clubId: string): Promise<Set<string> | null> {
+  return (await getMemberSets(clubId)).admins;
+}
+/** يُخفي من لوحة الصدارة من أُزيل من النادي أو حُظر أو غادر (إن تعذّر جلب الأعضاء لا يُخفى أحد) */
+async function onlyActiveMembers<T extends { userId: string }>(clubId: string, list: T[]): Promise<T[]> {
+  const { active } = await getMemberSets(clubId);
+  if (!active) return list;
+  const me = readingClubAuth.getLocalProfile()?.id || '';
+  return list.filter(p => !p.userId || p.userId === me || active.has(p.userId));
 }
 
 const _codeSynced = new Set<string>();
@@ -357,7 +372,10 @@ function fetchClubBoards(clubId: string, keys: string[]): Promise<Record<string,
         if (m && cur && cur.lastUpdated <= t) m.delete(uid);
       });
       const adminIds = await getAdminIds(clubId);
-      latest.forEach((m, k) => { out[k] = sortParticipants(Array.from(m.values()).map(p => ({ ...p, isAdmin: adminIds ? adminIds.has(p.userId) : p.isAdmin }))); });
+      for (const [k, m] of Array.from(latest.entries())) {
+        const kept = await onlyActiveMembers(clubId, Array.from(m.values()));
+        out[k] = sortParticipants(kept.map(p => ({ ...p, isAdmin: adminIds ? adminIds.has(p.userId) : p.isAdmin })));
+      }
     } catch {}
     return out;
   });
@@ -836,7 +854,7 @@ export const challengeService = {
         isAdmin: adminIds ? adminIds.has(p.userId) : p.isAdmin,
         history: mergeHistory(p.history || [], seriesByUser.get(p.userId) || []),
       }));
-      const participants = sortParticipants(withHistory);
+      const participants = sortParticipants(await onlyActiveMembers(challenge.id, withHistory));
 
       // توحيد رمز المنافسة مع رمز النادي (غير حاجب)
       challengeService.syncCanonicalCode(bookId);
