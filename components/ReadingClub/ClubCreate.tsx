@@ -25,7 +25,7 @@ export const ClubCreate: React.FC<ClubCreateProps> = ({ lang, books, userProfile
   const toggleBook = (id: string) =>
     setBookIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
   const findBook = (id: string) => books.find((b: any) => b.id === id || b._id === id);
-  const [joinApprovalRequired, setJoinApprovalRequired] = useState(true);
+  const joinApprovalRequired = false;   // الانضمام مباشر بالرابط دائماً
   const [maxMembers, setMaxMembers] = useState(70);
   
   const [loading, setLoading] = useState(false);
@@ -231,22 +231,6 @@ export const ClubCreate: React.FC<ClubCreateProps> = ({ lang, books, userProfile
               {lang === 'ar' ? 'الإعدادات' : 'SETTINGS'}
             </h3>
             
-            <label className="flex items-center justify-between cursor-pointer">
-              <span className="text-sm font-medium">
-                {lang === 'ar' ? 'الموافقة على الانضمام مطلوبة' : 'Require join approval'}
-              </span>
-              <div className="relative">
-                <input 
-                  type="checkbox" 
-                  checked={joinApprovalRequired}
-                  onChange={(e) => setJoinApprovalRequired(e.target.checked)}
-                  className="sr-only" 
-                />
-                <div className={`block w-10 h-6 rounded-full transition-colors ${joinApprovalRequired ? 'bg-red-600' : 'bg-gray-600'}`}></div>
-                <div className={`dot absolute top-1 ${isRTL ? 'right-1' : 'left-1'} bg-white w-4 h-4 rounded-full transition-transform ${joinApprovalRequired ? (isRTL ? '-translate-x-4' : 'translate-x-4') : ''}`}></div>
-              </div>
-            </label>
-
             <div>
               <div className="flex justify-between text-sm font-medium mb-1">
                 <span>{lang === 'ar' ? 'الحد الأقصى للأعضاء' : 'Max Members'}</span>
