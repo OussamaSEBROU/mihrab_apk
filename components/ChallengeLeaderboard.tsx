@@ -97,7 +97,7 @@ export default function ChallengeLeaderboard({ bookId, lang, isOpen, onToggle }:
     setLinkBusy(true); setLinkErr(false);
     try {
       // الرمز الموحَّد للنادي؛ إن لم يكن محفوظاً محلياً يُجلب/يُنشأ هنا (لا يظهر فارغاً بعد الآن)
-      const token = (await clubInviteCode.ensure(challenge.id)) || challenge.inviteToken || challenge.pin;
+      const token = (await challengeService.getLiveInviteCode(challenge.id)) || (await clubInviteCode.ensure(challenge.id)) || challenge.inviteToken;   // لا نستعمل الـ PIN (6 أرقام) أبداً: ليس رمز دعوة صالحاً لغير جهازك
       if (!token) { setLinkErr(true); return; }
       const link = clubInviteCode.link(token);
       let copied = false;
