@@ -592,9 +592,20 @@ export const challengeService = {
       }
 
       // Attempt to join using the invite token
-      const joinResult = await clubInvitesAPI.join(inviteToken);
+      let joinResult: any = await clubInvitesAPI.join(inviteToken);
       if (!joinResult.ok || !joinResult.data) {
-        return { success: false, error: joinResult.error || 'Invalid challenge PIN' };
+        // فشل الطلب (مثل «Server error» حين يكون الحساب عضواً في النادي أصلاً): نتحقق من أنديتي قبل الاستسلام
+        let known: any = null;
+        try {
+          const mine: any = await clubGroupsAPI.getMyGroups();
+          known = (mine?.ok && Array.isArray(mine.data))
+            ? mine.data.find((c: any) => (c.inviteCode || '').toLowerCase() === inviteToken.toLowerCase())
+            : null;
+        } catch {}
+        if (!known) {
+          return { success: false, error: joinResult.error || 'Invalid challenge PIN' };
+        }
+        joinResult = { ok: true, data: { status: 'already_member', group: known } };
       }
 
       const joinData = joinResult.data;
