@@ -26,7 +26,7 @@ export default function ClubSettings({ lang, club, userProfile, isOwner, books, 
   // Editable fields
   const [name, setName] = useState(club.name || '');
   const [description, setDescription] = useState(club.description || '');
-  const [joinApprovalRequired, setJoinApprovalRequired] = useState(club.joinApprovalRequired ?? true);
+  const joinApprovalRequired = false;   // الانضمام مباشر بالرابط دائماً
   const [privacy, setPrivacy] = useState<'private' | 'public' | 'personal'>((club.privacy as any) || 'private');
   const [maxMembers, setMaxMembers] = useState(club.maxMembers || 70);
   const [bookVisible, setBookVisible] = useState(club.bookVisibleToMembers ?? true);
@@ -43,7 +43,7 @@ export default function ClubSettings({ lang, club, userProfile, isOwner, books, 
 
   const hasChanges = name !== (club.name || '') || 
     description !== (club.description || '') ||
-    joinApprovalRequired !== (club.joinApprovalRequired ?? true) ||
+    club.joinApprovalRequired !== false ||
     maxMembers !== (club.maxMembers || 70) ||
     privacy !== ((club.privacy as any) || 'private') ||
     bookVisible !== (club.bookVisibleToMembers ?? true) ||
@@ -241,16 +241,6 @@ export default function ClubSettings({ lang, club, userProfile, isOwner, books, 
             </div>
           )}
         </div>
-
-        {/* Join Approval Toggle */}
-        <label className="flex items-center justify-between cursor-pointer bg-black/30 border border-white/10 rounded-xl p-4">
-          <span className="text-sm font-medium">{isRTL ? 'الموافقة على الانضمام مطلوبة' : 'Require join approval'}</span>
-          <div className="relative">
-            <input type="checkbox" checked={joinApprovalRequired} onChange={e => setJoinApprovalRequired(e.target.checked)} className="sr-only" />
-            <div className={`block w-10 h-6 rounded-full transition-colors ${joinApprovalRequired ? 'bg-red-600' : 'bg-gray-600'}`}></div>
-            <div className={`dot absolute top-1 ${isRTL ? 'right-1' : 'left-1'} bg-white w-4 h-4 rounded-full transition-transform ${joinApprovalRequired ? (isRTL ? '-translate-x-4' : 'translate-x-4') : ''}`}></div>
-          </div>
-        </label>
 
         {/* Max Members */}
         <div className="bg-black/30 border border-white/10 rounded-xl p-4">
