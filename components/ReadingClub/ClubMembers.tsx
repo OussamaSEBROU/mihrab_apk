@@ -212,7 +212,7 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
         <button onClick={onBack} className="text-red-600 p-2 hover:bg-red-900/20 rounded-full">
           {isRTL ? <ArrowRight size={24} /> : <ArrowLeft size={24} />}
         </button>
-        <h1 className="font-black uppercase tracking-widest text-lg">{isRTL ? 'الأعضاء' : 'Members'}</h1>
+        <h1 className="font-black tracking-normal text-sm">{isRTL ? 'الأعضاء' : 'Members'}</h1>
         <div className="w-10"></div>
       </div>
 
@@ -221,7 +221,7 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
         {/* ═══ INVITE LINK SECTION — Owner/Admin ═══ */}
         {isOwnerOrAdmin && club.privacy !== 'personal' && (
           <div className="bg-red-900/10 border border-red-900/30 rounded-xl p-4">
-            <div className="text-xs text-red-500 font-black uppercase tracking-widest mb-3 flex items-center gap-2">
+            <div className="text-xs text-red-500 font-black tracking-normal mb-3 flex items-center gap-2">
               <Link2 size={14} />
               {isRTL ? 'رابط الدعوة' : 'INVITE LINK'}
             </div>
@@ -230,7 +230,7 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
               <button
                 onClick={handleGenerateInvite}
                 disabled={generatingInvite}
-                className="w-full flex items-center justify-center gap-2 py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl font-black uppercase tracking-widest text-xs transition-colors disabled:opacity-50"
+                className="w-full flex items-center justify-center gap-2 py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl font-black tracking-normal text-xs transition-colors disabled:opacity-50"
               >
                 {generatingInvite ? (
                   <Loader2 size={16} className="animate-spin" />
@@ -257,14 +257,14 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
                 <div className="flex gap-2">
                   <button
                     onClick={copyInviteLink}
-                    className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-gray-800 hover:bg-gray-700 rounded-xl text-xs font-black uppercase tracking-widest transition-colors"
+                    className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-gray-800 hover:bg-gray-700 rounded-xl text-xs font-black tracking-normal transition-colors"
                   >
                     {inviteCopied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
                     {isRTL ? 'نسخ' : 'Copy'}
                   </button>
                   <button
                     onClick={shareInviteLink}
-                    className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-red-600 hover:bg-red-700 rounded-xl text-xs font-black uppercase tracking-widest transition-colors"
+                    className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-red-600 hover:bg-red-700 rounded-xl text-xs font-black tracking-normal transition-colors"
                   >
                     <Share2 size={14} />
                     {isRTL ? 'مشاركة' : 'Share'}
@@ -278,7 +278,7 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
         {/* ═══ JOIN REQUESTS ═══ */}
         {isOwner && requests.length > 0 && (
           <div>
-            <h2 className="text-sm font-black uppercase tracking-widest text-red-500 mb-3">
+            <h2 className="text-xs font-black tracking-normal text-red-500 mb-3">
               {isRTL ? 'طلبات الانضمام' : 'Join Requests'} ({requests.length})
             </h2>
             <div className="space-y-2">
@@ -288,7 +288,7 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
                     <div className="w-10 h-10 rounded-full bg-gray-800 flex items-center justify-center text-xl">
                       {AVATARS[req.userId?.avatarIndex] || '📖'}
                     </div>
-                    <span className="font-bold">{req.userId?.nickname}</span>
+                    <span className="text-sm font-bold">{req.userId?.nickname}</span>
                   </div>
                   <div className="flex gap-2">
                     <button onClick={() => handleApprove(req._id)} className="p-2 bg-green-600 rounded-lg text-white"><Check size={16} /></button>
@@ -302,7 +302,7 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
 
         {/* ═══ MEMBERS LIST ═══ */}
         <div>
-          <h2 className="text-sm font-black uppercase tracking-widest text-red-500 mb-3">
+          <h2 className="text-xs font-black tracking-normal text-red-500 mb-3">
             {isRTL ? 'قائمة الأعضاء' : 'Members List'} ({members.length})
           </h2>
           {isLoading ? (
@@ -321,8 +321,8 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
                         {AVATARS[getMemberAvatar(member)] || '📖'}
                       </div>
                       <div>
-                        <div className="font-bold">{getMemberNickname(member)}</div>
-                        <div className={`text-[10px] font-black uppercase tracking-widest border border-transparent rounded px-1 inline-block mt-1 ${roleBadge.color}`}>
+                        <div className="text-sm font-bold">{getMemberNickname(member)}</div>
+                        <div className={`text-[9px] font-black tracking-normal border border-transparent rounded px-1 inline-block mt-1 ${roleBadge.color}`}>
                           {roleBadge.label}
                         </div>
                         {isOwnerOrAdmin && (
