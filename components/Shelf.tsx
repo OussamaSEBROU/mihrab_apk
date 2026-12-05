@@ -336,32 +336,29 @@ export const Shelf: React.FC<ShelfProps> = React.memo(({ books, lang, activeInde
                     </button>
                   )}
 
-                  {/* Export/Share book icon — faint by default, visible on interaction */}
-                  {isCenter && onExportBook && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onExportBook(book);
-                      }}
-                      className="absolute bottom-3 left-3 p-2.5 rounded-full bg-black/40 backdrop-blur-sm text-white/20 hover:text-emerald-400 hover:bg-black/70 active:text-emerald-300 active:scale-90 transition-all duration-300 shadow-lg z-20 border border-white/[0.06] hover:border-emerald-500/30"
-                      title={lang === 'ar' ? 'تصدير الكتاب' : 'Export Book'}
-                    >
-                      <Share2 size={12} />
-                    </button>
-                  )}
-
-                  {/* Challenge book icon — أعلى البطاقة (بجانب التعديل والحذف) ليبقى قابلاً للضغط على كل الشاشات */}
-                  {isCenter && onChallengeBook && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onChallengeBook(book);
-                      }}
-                      aria-label={lang === 'ar' ? 'منافسة الكتاب' : 'Book Challenge'}
-                      className="absolute top-3 left-1/2 -translate-x-1/2 p-2 rounded-full bg-black/60 backdrop-blur-sm text-amber-400/80 hover:text-amber-400 hover:bg-black/80 active:scale-90 transition-all shadow-lg btn-press z-20 border border-amber-500/30"
-                    >
-                      <Trophy size={13} />
-                    </button>
+                  {/* منافسة + تصدير: كبسولة صغيرة أعلى البطاقة بين التعديل والحذف (قابلة للضغط على كل الشاشات) */}
+                  {isCenter && (onChallengeBook || onExportBook) && (
+                    <div className="absolute top-3 left-1/2 -translate-x-1/2 flex items-center rounded-full bg-black/60 backdrop-blur-sm border border-white/10 shadow-lg z-20">
+                      {onChallengeBook && (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); onChallengeBook(book); }}
+                          aria-label={lang === 'ar' ? 'منافسة الكتاب' : 'Book Challenge'}
+                          className="p-2 rounded-full text-amber-400/80 hover:text-amber-400 active:scale-90 transition-all btn-press"
+                        >
+                          <Trophy size={13} />
+                        </button>
+                      )}
+                      {onChallengeBook && onExportBook && <span className="w-px h-4 bg-white/10" />}
+                      {onExportBook && (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); onExportBook(book); }}
+                          aria-label={lang === 'ar' ? 'تصدير الكتاب' : 'Export Book'}
+                          className="p-2 rounded-full text-white/50 hover:text-emerald-400 active:scale-90 transition-all btn-press"
+                        >
+                          <Share2 size={13} />
+                        </button>
+                      )}
+                    </div>
                   )}
 
                   <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/50 to-transparent pointer-events-none" />
