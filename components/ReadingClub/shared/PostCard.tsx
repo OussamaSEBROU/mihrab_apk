@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Pin, Edit3, Trash2, Flag, Reply, Clock, AlertTriangle } from 'lucide-react';
+import { Pin, Edit3, Trash2, Flag, Reply, Clock, AlertTriangle, MessageCircle, HelpCircle, Star, FileText, Megaphone, CornerUpLeft } from 'lucide-react';
 import type { ClubPost } from '../../../types/readingClub';
 import { getPostAuthorNickname, getPostAuthorAvatar, getPostAuthorId } from '../../../types/readingClub';
 import SpoilerGuard from './SpoilerGuard';
@@ -8,7 +8,7 @@ import SpoilerGuard from './SpoilerGuard';
 const MotionDiv = motion.div as any;
 
 const AVATARS = ['📚','🦉','🌙','⭐','🔥','📖','🎯','💎','🌿','🏛️','✨','🔬'];
-const TYPE_ICONS: Record<string, string> = { thought: '💭', question: '❓', review: '⭐', quote: '📝', announcement: '📢', reply: '↩️' };
+const TYPE_ICONS: Record<string, React.ComponentType<{ size?: number }>> = { thought: MessageCircle, question: HelpCircle, review: Star, quote: FileText, announcement: Megaphone, reply: CornerUpLeft };
 const QUICK_EMOJIS = ['❤️', '👍', '🔥', '💡', '👏'];
 
 interface PostCardProps {
@@ -29,7 +29,7 @@ export default function PostCard({ lang, post, currentUserId, onReact, onReply, 
   const isAuthor = getPostAuthorId(post) === currentUserId;
   const authorNick = getPostAuthorNickname(post);
   const authorAvatar = getPostAuthorAvatar(post);
-  const typeIcon = TYPE_ICONS[post.type] || '💭';
+  const TypeIcon = TYPE_ICONS[post.type] || MessageCircle;
 
   const timeAgo = (dateStr: string) => {
     const diff = Date.now() - new Date(dateStr).getTime();
@@ -82,7 +82,7 @@ export default function PostCard({ lang, post, currentUserId, onReact, onReply, 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="text-[10px] text-white/80 truncate">{authorNick}</span>
-            <span className="text-[9px]">{typeIcon}</span>
+            <TypeIcon size={10} />
             {post.isPinned && <Pin size={10} className="text-yellow-500" />}
             {post.isEdited && <span className="text-[7px] text-white/30">{isRTL ? 'معدّل' : 'edited'}</span>}
           </div>
