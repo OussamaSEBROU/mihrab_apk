@@ -252,12 +252,22 @@ function writeBooksCache(clubId: string, books: ClubBookEntry[], at: number) {
   try { localStorage.setItem(BOOKS_KEY(clubId), JSON.stringify({ books, at })); } catch {}
 }
 
-const _memberCache = new Map<string, { admins: Set<string> | null; active: Set<string> | null; at: number }>();
-async function getMemberSets(clubId: string): Promise<{ admins: Set<string> | null; active: Set<string> | null }> {
+type MemberSets = { admins: Set<string> | null; active: Set<string> | null; names: Map<string, string> };
+const _memberCache = new Map<string, MemberSets & { at: number }>();
+const _memberInflight = new Map<string, Promise<MemberSets>>();
+function getMemberSets(clubId: string): Promise<MemberSets> {
   const hit = _memberCache.get(clubId);
-  if (hit && Date.now() - hit.at < 60000) return hit;
+  if (hit && Date.now() - hit.at < 60000) return Promise.resolve(hit);
+  const run = _memberInflight.get(clubId);
+  if (run) return run;
+  const p = loadMemberSets(clubId).finally(() => { _memberInflight.delete(clubId); });
+  _memberInflight.set(clubId, p);
+  return p;
+}
+async function loadMemberSets(clubId: string): Promise<MemberSets> {
   let admins: Set<string> | null = null;
   let active: Set<string> | null = null;
+  const names = new Map<string, string>();
   try {
     const res: any = await clubMembersAPI.list(clubId);
     if (res?.ok && Array.isArray(res.data)) {
@@ -268,12 +278,14 @@ async function getMemberSets(clubId: string): Promise<{ admins: Set<string> | nu
         const uid = m.userId && typeof m.userId === 'object' ? m.userId._id : m.userId;
         if (!uid) continue;
         active.add(uid);
+        const nm = m.nickname || (m.userId && typeof m.userId === 'object' ? m.userId.nickname : '') || '';
+        if (nm) names.set(uid, nm);
         if (ADMIN_ROLES.includes(m.role)) admins.add(uid);
       }
       if (active.size === 0) { admins = null; active = null; }   // قائمة فارغة مريبة: لا نُخفي أحداً
     }
   } catch {}
-  const v = { admins, active, at: Date.now() };
+  const v = { admins, active, names, at: Date.now() };
   _memberCache.set(clubId, v);
   return v;
 }
@@ -288,11 +300,48 @@ async function onlyActiveMembers<T extends { userId: string }>(clubId: string, l
   return list.filter(p => !p.userId || p.userId === me || active.has(p.userId));
 }
 
+/** أعضاء النادي الفعليون الذين لم يرسلوا تقدّماً بعد: يظهرون في الصدارة بصفر (انضمام تلقائي) ما لم ينسحبوا من الكتاب */
+function addIdleMembers(list: ChallengeParticipant[], sets: MemberSets, exclude: Set<string>): ChallengeParticipant[] {
+  if (!sets.active) return list;
+  const have = new Set(list.map(p => p.userId));
+  const out = [...list];
+  sets.names.forEach((name, uid) => {
+    if (have.has(uid) || exclude.has(uid) || !sets.active!.has(uid)) return;
+    out.push({
+      userId: uid, name, country: '', currentPage: 0, totalPages: 0, percentComplete: 0,
+      readingMinutes: 0, stars: 0, lastUpdated: 0, score: 0, isAdmin: sets.admins ? sets.admins.has(uid) : false,
+    });
+  });
+  return out;
+}
+
+/** كاش قصير لرسائل النادي: لوحة المنظّم وكتب النادي ولوحاته كانت تعيد جلب نفس الصفحات */
+const _msgCache = new Map<string, { at: number; data: any[] }>();
+const _msgInflight = new Map<string, Promise<any[] | null>>();
+const MSG_TTL = 20000;
+function invalidateMsgs(clubId: string) { _msgCache.delete(clubId); }
+function sendMsg(clubId: string, payload: any) {
+  invalidateMsgs(clubId);
+  return clubMessagesAPI.send(clubId, payload);
+}
+
 /**
  * رسائل النادي على عدة صفحات (حتى 5×200). نافذة آخر 200 رسالة وحدها تُسقط لقطة الكتب القديمة
  * وتقدّم من انضمّوا سابقاً، فيبدو النادي بكتاب واحد وبلا متنافسين. null = فشلت الصفحة الأولى.
  */
-async function listClubMessages(clubId: string, timeoutMs: number, maxPages = 5): Promise<any[] | null> {
+function listClubMessages(clubId: string, timeoutMs: number, maxPages = 5): Promise<any[] | null> {
+  const hit = _msgCache.get(clubId);
+  if (hit && Date.now() - hit.at < MSG_TTL) return Promise.resolve(hit.data);
+  const run = _msgInflight.get(clubId);
+  if (run) return run;
+  const p = fetchClubMessages(clubId, timeoutMs, maxPages).then(d => {
+    if (d) _msgCache.set(clubId, { at: Date.now(), data: d });
+    return d;
+  }).finally(() => { _msgInflight.delete(clubId); });
+  _msgInflight.set(clubId, p);
+  return p;
+}
+async function fetchClubMessages(clubId: string, timeoutMs: number, maxPages = 5): Promise<any[] | null> {
   const started = Date.now();
   const all: any[] = [];
   let cursor: string | undefined;
@@ -318,7 +367,7 @@ async function postBooksSnapshot(clubId: string, books: ClubBookEntry[]) {
   const snap: ClubBooksSnapshotMessage = { _isClubBooks: true, books, timestamp: Date.now() };
   writeBooksCache(clubId, books, snap.timestamp);
   try {
-    await clubMessagesAPI.send(clubId, { body: JSON.stringify(snap), type: 'announcement' });
+    await sendMsg(clubId, { body: JSON.stringify(snap), type: 'announcement' });
   } catch (e) { console.warn('[Challenge] Books snapshot failed:', e); }
 }
 
@@ -388,10 +437,15 @@ function fetchClubBoards(clubId: string, keys: string[]): Promise<Record<string,
         const cur = m?.get(uid);
         if (m && cur && cur.lastUpdated <= t) m.delete(uid);
       });
-      const adminIds = await getAdminIds(clubId);
-      for (const [k, m] of Array.from(latest.entries())) {
+      const sets = await getMemberSets(clubId);
+      const adminIds = sets.admins;
+      for (const k of keys) {
+        const m = latest.get(k) || new Map<string, ChallengeParticipant>();
         const kept = await onlyActiveMembers(clubId, Array.from(m.values()));
-        out[k] = sortParticipants(kept.map(p => ({ ...p, isAdmin: adminIds ? adminIds.has(p.userId) : p.isAdmin })));
+        const left = new Set<string>();
+        leftAt.forEach((_t, lk) => { const [bk, uid] = lk.split('|'); if (bk === k) left.add(uid); });
+        const withIdle = addIdleMembers(kept.map(p => ({ ...p, isAdmin: adminIds ? adminIds.has(p.userId) : p.isAdmin })), sets, left);
+        out[k] = sortParticipants(withIdle);
       }
     } catch {}
     return out;
@@ -542,7 +596,7 @@ export const challengeService = {
       saveChallenges(filtered);
 
       // Send initial progress message (غير حاجب — يظهر المنافس فوراً محلياً والسحابة تلحق)
-      Promise.resolve(clubMessagesAPI.send(group._id, {
+      Promise.resolve(sendMsg(group._id, {
         body: buildProgressPayload(identity, 0, 0, 0, 0),
         type: 'announcement',
       })).catch(() => {});
@@ -713,7 +767,7 @@ export const challengeService = {
       saveChallenges(filtered);
 
       // Send join progress message (غير حاجب)
-      Promise.resolve(clubMessagesAPI.send(group._id, {
+      Promise.resolve(sendMsg(group._id, {
         body: buildProgressPayload(identity, 0, 0, 0, 0, clubBook?.key),
         type: 'announcement',
       })).catch(() => {});
@@ -781,7 +835,7 @@ export const challengeService = {
     if (last && last.sig === sig && Date.now() - last.at < HEARTBEAT_MS) return;
 
     try {
-      const res: any = await clubMessagesAPI.send(challenge.id, {
+      const res: any = await sendMsg(challenge.id, {
         body: buildProgressPayload(identity, currentPage, totalPages, readingMinutes, stars, challenge.clubId ? challenge.bookKey : undefined),
         type: 'thought',
       });
@@ -873,13 +927,17 @@ export const challengeService = {
       });
 
       // دمج السجل السحابي مع المحلي (النافذة 200 رسالة قد لا تحمل كل التاريخ)
-      const adminIds = await getAdminIds(challenge.id);
+      const sets = await getMemberSets(challenge.id);
+      const adminIds = sets.admins;
       const withHistory = Array.from(latestByUser.values()).map(p => ({
         ...p,
         isAdmin: adminIds ? adminIds.has(p.userId) : p.isAdmin,
         history: mergeHistory(p.history || [], seriesByUser.get(p.userId) || []),
       }));
-      const participants = sortParticipants(await onlyActiveMembers(challenge.id, withHistory));
+      const leftNow = new Set<string>();
+      leftAt.forEach((t, uid) => { if (!latestByUser.has(uid)) leftNow.add(uid); });
+      // كل عضو فعلي في النادي يظهر في الصدارة تلقائياً (بصفر) حتى يبدأ القراءة
+      const participants = sortParticipants(addIdleMembers(await onlyActiveMembers(challenge.id, withHistory), sets, leftNow));
 
       // توحيد رمز المنافسة مع رمز النادي (غير حاجب)
       challengeService.syncCanonicalCode(bookId);
@@ -910,7 +968,7 @@ export const challengeService = {
         if (identity && challenge.bookKey) {
           try {
             await Promise.race([
-              clubMessagesAPI.send(challenge.id, {
+              sendMsg(challenge.id, {
                 body: buildProgressPayload(identity, 0, 0, 0, 0, challenge.bookKey, true),
                 type: 'thought',
               }),
@@ -1131,7 +1189,7 @@ export const challengeService = {
       const challenge = buildClubChallenge(club, entry, identity, bookId, bookTitle, bookAuthor, token, true);
       saveChallenges([...getChallenges().filter(c => c.bookId !== bookId), challenge]);
 
-      Promise.resolve(clubMessagesAPI.send(club._id, {
+      Promise.resolve(sendMsg(club._id, {
         body: buildProgressPayload(identity, 0, 0, 0, 0, entry.key),
         type: 'announcement',
       })).catch(() => {});
@@ -1167,7 +1225,7 @@ export const challengeService = {
       const challenge = buildClubChallenge(club, entry, identity, bookId, bookTitle, bookAuthor, token, isManager);
       saveChallenges([...getChallenges().filter(c => c.bookId !== bookId), challenge]);
       unifyBookName(bookId, entry);
-      Promise.resolve(clubMessagesAPI.send(club._id, {
+      Promise.resolve(sendMsg(club._id, {
         body: buildProgressPayload(identity, 0, 0, 0, 0, entry.key),
         type: 'announcement',
       })).catch(() => {});
