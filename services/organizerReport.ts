@@ -52,11 +52,22 @@ const summarize = (list: ChallengeParticipant[]) => {
   };
 };
 
+let _lastReport: OrganizerReport | null = null;
+/** آخر تقرير جاهز: يُعرض فوراً عند فتح اللوحة ثم يُحدَّث في الخلفية */
+export const getCachedOrganizerReport = () => _lastReport;
+
 export async function buildOrganizerReport(): Promise<OrganizerReport> {
+  const r = await buildOrganizerReportInner();
+  _lastReport = r;
+  return r;
+}
+
+async function buildOrganizerReportInner(): Promise<OrganizerReport> {
   const rep: OrganizerReport = { generatedAt: iso(Date.now()), competitions: [], participants: [], members: [] };
   const done = new Set<string>();   // clubId|bookKey لمنع التكرار
 
-  const addMembers = async (clubId: string, clubName: string) => {
+  const addMembers = async (clubId: string, clubName: string): Promise<MemberRow[]> => {
+    const rows: MemberRow[] = [];
     try {
       const res: any = await clubMembersAPI.list(clubId);
       for (const m of (res?.ok && Array.isArray(res.data) ? res.data : [])) {
@@ -68,9 +79,10 @@ export async function buildOrganizerReport(): Promise<OrganizerReport> {
           joinedAt: iso(m.joinedAt), lastSeenAt: iso(m.lastSeenAt),
         };
         for (const k of PERMISSION_KEYS) row[k] = m.permissions?.[k] ? 1 : 0;
-        rep.members.push(row);
+        rows.push(row);
       }
     } catch {}
+    return rows;
   };
 
   const addBoard = (
@@ -90,28 +102,41 @@ export async function buildOrganizerReport(): Promise<OrganizerReport> {
     });
   };
 
-  // 1) أنديتي التي أديرها (من السيرفر)
+  // 1) أنديتي التي أديرها (من السيرفر) — بالتوازي: كان التتابع سبب ثقل اللوحة
   const clubs = (await challengeService.getMyClubs()).filter(c => c.canManage);
-  for (const { club } of clubs) {
-    const books = await challengeService.getClubBooks(club._id, club);
-    const boards = books.length ? await challengeService.fetchClubBoards(club._id, books.map(b => b.key)) : {};
+  const perClub = await Promise.all(clubs.map(async ({ club }) => {
+    const [books, members] = await Promise.all([
+      challengeService.getClubBooks(club._id, club).catch(() => [] as any[]),
+      addMembers(club._id, club.name),
+    ]);
+    const boards = books.length ? await challengeService.fetchClubBoards(club._id, books.map((b: any) => b.key)).catch(() => ({} as Record<string, ChallengeParticipant[]>)) : {};
+    return { club, books, boards, members };
+  }));
+  for (const { club, books, boards, members } of perClub) {
     for (const b of books) {
       done.add(`${club._id}|${b.key}`);
       addBoard(club._id, club.name, 'club', club.myRole || (club.ownerId ? 'owner' : ''), b.title, b.author, boards[b.key] || [], iso(club.createdAt), club.memberCount || 0);
     }
     if (!books.length) addBoard(club._id, club.name, 'club', club.myRole || '', '', '', [], iso(club.createdAt), club.memberCount || 0);
-    await addMembers(club._id, club.name);
+    rep.members.push(...members);
   }
 
   // 2) منافسات أنظّمها محلياً ولم تظهر أعلاه (مستقلة، أو نادٍ لا يظهر في قائمتي)
-  for (const c of challengeService.getAll().filter(x => x.isOwner)) {
+  const extra = challengeService.getAll().filter(x => x.isOwner).filter(c => {
     const k = `${c.id}|${c.bookKey || ''}`;
-    if (done.has(k) || (c.clubId && clubs.some(x => x.club._id === c.clubId) && done.has(`${c.clubId}|${c.bookKey}`))) continue;
+    if (done.has(k) || (c.clubId && clubs.some(x => x.club._id === c.clubId) && done.has(`${c.clubId}|${c.bookKey}`))) return false;
     done.add(k);
+    return true;
+  });
+  const extras = await Promise.all(extra.map(async c => {
     let list: ChallengeParticipant[] = [];
     try { list = await challengeService.fetchLeaderboard(c.bookId); } catch { list = c.participants || []; }
+    const members = clubs.some(x => x.club._id === c.id) ? [] : await addMembers(c.id, c.clubName || c.bookTitle);
+    return { c, list, members };
+  }));
+  for (const { c, list, members } of extras) {
     addBoard(c.id, c.clubName || c.bookTitle, c.clubId ? 'club' : 'standalone', 'منظّم', c.bookTitle, c.bookAuthor, list, iso(c.createdAt), list.length);
-    if (!clubs.some(x => x.club._id === c.id)) await addMembers(c.id, c.clubName || c.bookTitle);
+    rep.members.push(...members);
   }
   return rep;
 }
