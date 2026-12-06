@@ -4,12 +4,12 @@
 // ══════════════════════════════════════════════════════════════
 
 import { clubInviteCode } from '../services/clubInviteCode';
-import { saveAndShareQr } from '../services/inviteQr';
+import { InviteQrButton } from './InviteQrButton';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Trophy, Clock, BookOpen, X,
-  Loader2, LogOut, Star, Users, Target, Flame, Link2, Check, Medal, QrCode
+  Loader2, LogOut, Star, Users, Target, Flame, Link2, Check, Medal
 } from 'lucide-react';
 import type { Language } from '../types';
 import { challengeService } from '../services/challengeService';
@@ -93,17 +93,11 @@ export default function ChallengeLeaderboard({ bookId, lang, isOpen, onToggle }:
   const [linkCopied, setLinkCopied] = useState(false);
   const [linkErr, setLinkErr] = useState(false);
 
-  const [qrBusy, setQrBusy] = useState(false);
-  const handleDownloadQr = useCallback(async () => {
-    if (qrBusy || !challenge) return;
-    setQrBusy(true); setLinkErr(false);
-    try {
-      const token = (await challengeService.getLiveInviteCode(challenge.id)) || (await clubInviteCode.ensure(challenge.id)) || challenge.inviteToken;
-      if (!token) { setLinkErr(true); return; }
-      await saveAndShareQr(clubInviteCode.link(token));
-    } catch { setLinkErr(true); }
-    finally { setQrBusy(false); }
-  }, [qrBusy, challenge]);
+  const getQrLink = useCallback(async (): Promise<string | null> => {
+    if (!challenge) return null;
+    const token = (await challengeService.getLiveInviteCode(challenge.id)) || (await clubInviteCode.ensure(challenge.id)) || challenge.inviteToken;
+    return token ? clubInviteCode.link(token) : null;
+  }, [challenge]);
 
   const handleCopyLink = useCallback(async () => {
     if (linkBusy || !challenge) return;
@@ -384,15 +378,12 @@ export default function ChallengeLeaderboard({ bookId, lang, isOpen, onToggle }:
                       {linkCopied ? (isRTL ? 'تم النسخ ✓' : 'Copied ✓') : 'Copy link'}
                     </span>
                   </button>
-                  <button
-                    onClick={handleDownloadQr}
-                    disabled={qrBusy}
-                    aria-label="Download QR"
-                    className="flex items-center gap-2 px-4 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 hover:bg-amber-500/20 transition-all active:scale-95 disabled:opacity-60 whitespace-nowrap"
-                  >
-                    {qrBusy ? <Loader2 size={13} className="animate-spin" /> : <QrCode size={13} />}
-                    <span dir="ltr" className="text-[11px] font-black tracking-wide">Download QR</span>
-                  </button>
+                  <InviteQrButton
+                    isRTL={isRTL}
+                    getLink={getQrLink}
+                    title={challenge?.clubName || challenge?.bookTitle || 'المحراب'}
+                    subtitle={challenge?.bookTitle}
+                  />
                   {linkErr && (
                     <span className="text-[9px] font-bold text-red-400">
                       {isRTL ? 'تعذّر الحصول على الرابط — تحقق من الاتصال' : 'Could not get the link — check your connection'}
