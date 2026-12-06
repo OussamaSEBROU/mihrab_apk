@@ -135,20 +135,26 @@ export default function ChallengeModal({ lang, book, onClose, onChallengeReady }
   const [qrReading, setQrReading] = useState(false);
   useEffect(() => { preloadQrReader().catch(() => {}); }, []);
   const handleQrFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    e.target.value = '';
+    const input = e.target;
+    const f = input.files?.[0];
     if (!f) return;
     setError('');
     setQrReading(true);
+    let text: string | null = null;
     try {
-      const text = await decodeQrFromFile(f);
-      if (!text) { setError(isRTL ? 'لم يُعثر على QR في الصورة. جرّب صورة أوضح.' : 'No QR code found in the image. Try a clearer one.'); return; }
-      setPin(text);
-      if (!name.trim() || !country) { setError(isRTL ? 'تمت قراءة QR. أدخل اسمك وبلدك ثم اضغط انضمام.' : 'QR read. Enter your name and country, then press Join.'); return; }
-      await handleJoinWith(text);
+      text = await decodeQrFromFile(f);
     } catch {
       setError(isRTL ? 'تعذّرت قراءة الصورة' : 'Could not read the image');
-    } finally { setQrReading(false); }
+      setQrReading(false);
+      try { input.value = ''; } catch { /* noop */ }
+      return;
+    }
+    try { input.value = ''; } catch { /* noop */ }   // بعد القراءة لا قبلها
+    if (!text) { setError(isRTL ? 'لم يُعثر على QR في الصورة. جرّب صورة أوضح.' : 'No QR code found in the image. Try a clearer one.'); setQrReading(false); return; }
+    setPin(text);
+    if (!name.trim() || !country) { setError(isRTL ? 'تمت قراءة QR. أدخل اسمك وبلدك ثم اضغط انضمام.' : 'QR read. Enter your name and country, then press Join.'); setQrReading(false); return; }
+    // الانضمام له معالجته وأخطاؤه الخاصة (لا يُنسب فشله إلى قراءة الصورة)
+    try { await handleJoinWith(text); } finally { setQrReading(false); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name, country, isRTL]);
 
@@ -163,7 +169,15 @@ export default function ChallengeModal({ lang, book, onClose, onChallengeReady }
     setError('');
 
     const identity: ChallengeIdentity = { name: name.trim(), country };
-    const result = await challengeService.joinChallenge(identity, code, book.id, { title: book.title, author: book.author, contentHash: (book as any).contentHash });
+    const attempt = () => challengeService.joinChallenge(identity, code, book.id, { title: book.title, author: book.author, contentHash: (book as any).contentHash });
+    const transient = (r: any) => !r.success && !r.pending && !r.awaitingApproval && /network|timeout|timed out|fetch|failed to|server error|50\d|abort/i.test(r.error || '');
+    // أول اتصال بعد خمول قد يفشل (خادم نائم/شبكة): نعيد المحاولة تلقائياً مرة واحدة قبل إظهار أي خطأ
+    let result: any;
+    try { result = await attempt(); } catch { result = { success: false, error: 'network' }; }
+    if (transient(result)) {
+      await new Promise(r => setTimeout(r, 1500));
+      try { result = await attempt(); } catch { result = { success: false, error: isRTL ? 'تعذّر الاتصال بالخادم، أعد المحاولة بعد لحظات' : 'Could not reach the server, try again shortly' }; }
+    }
 
     setIsLoading(false);
     if (result.success) {
