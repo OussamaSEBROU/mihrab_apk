@@ -9,9 +9,41 @@ export async function makeQrDataUrl(text: string): Promise<string> {
   return QR.toDataURL(text, { errorCorrectionLevel: 'M', margin: 2, width: 640, color: { dark: '#000000', light: '#ffffff' } });
 }
 
+/** بطاقة QR بهوية المحراب: خلفية سوداء، خط أحمر، عنوان، والرمز على لوح أبيض (التباين الكامل يضمن سهولة المسح) */
+export async function makeBrandedQrDataUrl(link: string, title: string, subtitle?: string): Promise<string> {
+  const qr = await makeQrDataUrl(link);
+  const img: HTMLImageElement = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('qr')); i.src = qr; });
+  const W = 720, H = 960;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  const family = (typeof getComputedStyle === 'function' ? getComputedStyle(document.body).fontFamily : '') || 'sans-serif';
+  g.fillStyle = '#000a00'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#dc2626'; g.fillRect(0, 0, W, 8);
+  g.direction = 'rtl'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#ef4444'; g.font = `900 34px ${family}`;
+  g.fillText('المحراب', W / 2, 70);
+  const fit = (text: string, size: number, weight: number, maxW: number) => {
+    let sz = size;
+    g.font = `${weight} ${sz}px ${family}`;
+    while (g.measureText(text).width > maxW && sz > 18) { sz -= 2; g.font = `${weight} ${sz}px ${family}`; }
+  };
+  g.fillStyle = '#ffffff'; fit(title, 38, 900, W - 80);
+  g.fillText(title, W / 2, 140);
+  if (subtitle) { g.fillStyle = 'rgba(255,255,255,0.5)'; fit(subtitle, 26, 700, W - 80); g.fillText(subtitle, W / 2, 190); }
+  const box = 480, bx = (W - box) / 2, by = 240;
+  g.fillStyle = '#ffffff';
+  g.beginPath(); (g as any).roundRect ? (g as any).roundRect(bx - 24, by - 24, box + 48, box + 48, 28) : g.rect(bx - 24, by - 24, box + 48, box + 48); g.fill();
+  g.drawImage(img, bx, by, box, box);
+  g.fillStyle = 'rgba(255,255,255,0.75)'; fit('ارفع هذه الصورة في المحراب للانضمام إلى المنافسة', 26, 700, W - 80);
+  g.fillText('ارفع هذه الصورة في المحراب للانضمام إلى المنافسة', W / 2, by + box + 90);
+  g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = `700 22px ${family}`;
+  g.fillText('زر «رفع QR» في نافذة الانضمام', W / 2, by + box + 135);
+  return c.toDataURL('image/png');
+}
+
 /** يحفظ صورة QR في المستندات ثم يفتح المشاركة (أو ينزّلها في المتصفح) */
-export async function saveAndShareQr(link: string, filename = 'mihrab-invite-qr.png'): Promise<void> {
-  const dataUrl = await makeQrDataUrl(link);
+export async function saveAndShareQr(link: string, title = 'المحراب', subtitle?: string, filename = 'mihrab-invite-qr.png'): Promise<void> {
+  const dataUrl = await makeBrandedQrDataUrl(link, title, subtitle);
   const b64 = dataUrl.split(',')[1];
   try {
     const written = await Filesystem.writeFile({ path: filename, data: b64, directory: Directory.Documents, recursive: true });
