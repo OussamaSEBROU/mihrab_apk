@@ -12,6 +12,7 @@ import type { Language, Book } from '../types';
 import { challengeService, entryMatches } from '../services/challengeService';
 import { clubInviteCode } from '../services/clubInviteCode';
 import { decodeQrFromFile } from '../services/inviteQr';
+import { InviteQrButton } from './InviteQrButton';
 import type { ChallengeIdentity, ClubBookEntry } from '../types/challenge';
 import type { ReadingClub } from '../types/readingClub';
 
@@ -530,6 +531,14 @@ export default function ChallengeModal({ lang, book, onClose, onChallengeReady }
                   {linkCopied ? (isRTL ? 'تم النسخ!' : 'Copied!') : (isRTL ? 'نسخ الرابط' : 'Copy Link')}
                 </button>
               </div>
+
+              <InviteQrButton
+                isRTL={isRTL}
+                className="justify-center"
+                getLink={async () => (generatedPin ? clubInviteCode.link(generatedPin) : null)}
+                title={book.title}
+                subtitle={book.author}
+              />
 
               <button
                 onClick={() => { onChallengeReady(); onClose(); }}
