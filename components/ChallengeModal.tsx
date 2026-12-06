@@ -6,11 +6,12 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Trophy, X, Plus, LogIn, Copy, Check, Loader2,
-  Globe, User, BookOpen, Share2, Flag, Link2, Users
+  Globe, User, BookOpen, Share2, Flag, Link2, Users, QrCode
 } from 'lucide-react';
 import type { Language, Book } from '../types';
 import { challengeService, entryMatches } from '../services/challengeService';
 import { clubInviteCode } from '../services/clubInviteCode';
+import { decodeQrFromFile } from '../services/inviteQr';
 import type { ChallengeIdentity, ClubBookEntry } from '../types/challenge';
 import type { ReadingClub } from '../types/readingClub';
 
@@ -130,13 +131,37 @@ export default function ChallengeModal({ lang, book, onClose, onChallengeReady }
     }
   }, [name, country, book, isRTL, targetClubId, myClubs]);
 
-  const handleJoin = useCallback(async () => {
-    if (!name.trim() || !country || !pin.trim()) return;
+  const [qrReading, setQrReading] = useState(false);
+  const handleQrFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    setError('');
+    setQrReading(true);
+    try {
+      const text = await decodeQrFromFile(f);
+      if (!text) { setError(isRTL ? 'لم يُعثر على QR في الصورة. جرّب صورة أوضح.' : 'No QR code found in the image. Try a clearer one.'); return; }
+      setPin(text);
+      if (!name.trim() || !country) { setError(isRTL ? 'تمت قراءة QR. أدخل اسمك وبلدك ثم اضغط انضمام.' : 'QR read. Enter your name and country, then press Join.'); return; }
+      await handleJoinWith(text);
+    } catch {
+      setError(isRTL ? 'تعذّرت قراءة الصورة' : 'Could not read the image');
+    } finally { setQrReading(false); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name, country, isRTL]);
+
+  const handleJoinWith = async (code: string) => {
+    await handleJoinRef.current(code);
+  };
+
+  const handleJoin = useCallback(async (override?: string) => {
+    const code = (typeof override === 'string' ? override : pin).trim();
+    if (!name.trim() || !country || !code) return;
     setIsLoading(true);
     setError('');
 
     const identity: ChallengeIdentity = { name: name.trim(), country };
-    const result = await challengeService.joinChallenge(identity, pin.trim(), book.id, { title: book.title, author: book.author, contentHash: (book as any).contentHash });
+    const result = await challengeService.joinChallenge(identity, code, book.id, { title: book.title, author: book.author, contentHash: (book as any).contentHash });
 
     setIsLoading(false);
     if (result.success) {
@@ -148,7 +173,7 @@ export default function ChallengeModal({ lang, book, onClose, onChallengeReady }
     } else {
       const raw = result.error || '';
       if (result.awaitingApproval) { setError(raw); return; }
-      const typed = clubInviteCode.parse(pin.trim());
+      const typed = clubInviteCode.parse(code);
       setError(
         /^\d{6}$/.test(typed)
           ? (isRTL ? 'هذا رمز مختصر من 6 أرقام يعمل على جهاز المنظّم فقط. اطلب منه «Copy link» أو الرمز الكامل.' : 'This 6-digit short code only works on the organizer\'s device. Ask for the full link or code.')
@@ -158,6 +183,8 @@ export default function ChallengeModal({ lang, book, onClose, onChallengeReady }
       );
     }
   }, [name, country, pin, book, isRTL, onClose, onChallengeReady]);
+  const handleJoinRef = React.useRef<(c: string) => Promise<void>>(async () => {});
+  handleJoinRef.current = (c: string) => handleJoin(c);
 
   const joinPicked = useCallback(async (club: { _id: string; name: string; inviteCode?: string }, entry: ClubBookEntry, isManager: boolean) => {
     if (!name.trim() || !country) { setError(isRTL ? 'أدخل اسمك وبلدك أولاً' : 'Enter your name and country first'); return; }
@@ -372,17 +399,22 @@ export default function ChallengeModal({ lang, book, onClose, onChallengeReady }
                   <div className="flex items-center gap-2 mb-2">
                     <BookOpen size={14} className="text-emerald-500" />
                     <span className="text-[10px] font-black uppercase tracking-widest text-white/50">
-                      {isRTL ? 'رمز المنافسة' : 'Challenge Code'}
+                      {isRTL ? 'رمز أو رابط المنافسة' : 'Challenge Code or Link'}
                     </span>
                   </div>
                   <input
                     type="text"
                     value={pin}
                     onChange={e => setPin(e.target.value)}
-                    placeholder={isRTL ? 'أدخل الرمز السري' : 'Enter the secret code'}
+                    placeholder={isRTL ? 'الصق الرابط أو الرمز' : 'Paste the link or code'}
                     className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/30 focus:outline-none focus:border-emerald-500/50 transition-all text-sm font-bold text-center tracking-[0.3em]"
                     dir="ltr"
                   />
+                  <label className={`mt-3 w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-black cursor-pointer active:scale-95 transition-all ${qrReading || isLoading ? 'opacity-50 pointer-events-none' : ''}`}>
+                    {qrReading ? <Loader2 size={14} className="animate-spin" /> : <QrCode size={14} />}
+                    {isRTL ? 'رفع QR من المعرض' : 'Upload QR from gallery'}
+                    <input type="file" accept="image/*" className="hidden" onChange={handleQrFile} />
+                  </label>
                 </div>
               )}
 
@@ -397,7 +429,7 @@ export default function ChallengeModal({ lang, book, onClose, onChallengeReady }
                 <button
                   onClick={mode === 'create' ? handleCreate : mode === 'clubjoin'
                     ? () => chosenMatch && joinPicked(chosenMatch.club, chosenMatch.entry, chosenMatch.canManage)
-                    : handleJoin}
+                    : () => handleJoin()}
                   disabled={isLoading || !name.trim() || !country || (mode === 'join' && !pin.trim())}
                   className={`flex-[2] px-4 py-3 rounded-xl text-white font-black uppercase text-xs shadow-lg transition-all disabled:opacity-40 flex items-center justify-center gap-2 active:scale-95 ${
                     mode === 'create'
