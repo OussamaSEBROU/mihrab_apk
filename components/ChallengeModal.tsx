@@ -11,7 +11,7 @@ import {
 import type { Language, Book } from '../types';
 import { challengeService, entryMatches } from '../services/challengeService';
 import { clubInviteCode } from '../services/clubInviteCode';
-import { decodeQrFromFile } from '../services/inviteQr';
+import { decodeQrFromFile, preloadQrReader } from '../services/inviteQr';
 import { InviteQrButton } from './InviteQrButton';
 import type { ChallengeIdentity, ClubBookEntry } from '../types/challenge';
 import type { ReadingClub } from '../types/readingClub';
@@ -133,6 +133,7 @@ export default function ChallengeModal({ lang, book, onClose, onChallengeReady }
   }, [name, country, book, isRTL, targetClubId, myClubs]);
 
   const [qrReading, setQrReading] = useState(false);
+  useEffect(() => { preloadQrReader().catch(() => {}); }, []);
   const handleQrFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = '';
