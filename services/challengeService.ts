@@ -288,6 +288,29 @@ async function onlyActiveMembers<T extends { userId: string }>(clubId: string, l
   return list.filter(p => !p.userId || p.userId === me || active.has(p.userId));
 }
 
+/**
+ * رسائل النادي على عدة صفحات (حتى 5×200). نافذة آخر 200 رسالة وحدها تُسقط لقطة الكتب القديمة
+ * وتقدّم من انضمّوا سابقاً، فيبدو النادي بكتاب واحد وبلا متنافسين. null = فشلت الصفحة الأولى.
+ */
+async function listClubMessages(clubId: string, timeoutMs: number, maxPages = 5): Promise<any[] | null> {
+  const started = Date.now();
+  const all: any[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < maxPages; page++) {
+    const left = timeoutMs - (Date.now() - started);
+    if (left <= 500) break;
+    const res: any = await Promise.race([
+      clubMessagesAPI.list(clubId, cursor, 200),
+      new Promise((resolve) => setTimeout(() => resolve(null), left)),
+    ]);
+    if (!res || !res.ok || !res.data?.messages) return page === 0 ? null : all;
+    all.push(...res.data.messages);
+    if (!res.data.hasMore || !res.data.nextCursor) break;
+    cursor = res.data.nextCursor;
+  }
+  return all;
+}
+
 const _codeSynced = new Set<string>();
 const authorOf = (msg: any): string => (msg?.authorId && typeof msg.authorId === 'object' ? msg.authorId._id : msg?.authorId) || '';
 
@@ -303,14 +326,11 @@ function fetchClubBooks(clubId: string): Promise<ClubBookEntry[]> {
   return once(`books:${clubId}`, async () => {
     const cache = readBooksCache(clubId);
     try {
-      const res: any = await Promise.race([
-        clubMessagesAPI.list(clubId, undefined, 200),
-        new Promise((resolve) => setTimeout(() => resolve(null), 10000)),
-      ]);
-      if (!res || !res.ok || !res.data?.messages) return cache.books;
+      const msgs = await listClubMessages(clubId, 15000);
+      if (!msgs) return cache.books;
       const admins = await getAdminIds(clubId);
       let best: ClubBooksSnapshotMessage | null = null;
-      for (const msg of res.data.messages) {
+      for (const msg of msgs) {
         const snap = parseBooksSnapshot(msg.body || '');
         if (!snap) continue;
         if (admins && !admins.has(authorOf(msg))) continue;
@@ -337,14 +357,11 @@ function fetchClubBoards(clubId: string, keys: string[]): Promise<Record<string,
     const out: Record<string, ChallengeParticipant[]> = {};
     keys.forEach(k => { out[k] = []; });
     try {
-      const res: any = await Promise.race([
-        clubMessagesAPI.list(clubId, undefined, 200),
-        new Promise((resolve) => setTimeout(() => resolve(null), 12000)),
-      ]);
-      if (!res || !res.ok || !res.data?.messages) return out;
+      const msgs = await listClubMessages(clubId, 15000);
+      if (!msgs) return out;
       const latest = new Map<string, Map<string, ChallengeParticipant>>();
       const leftAt = new Map<string, number>();   // bookKey|uid → وقت الانسحاب
-      for (const msg of res.data.messages) {
+      for (const msg of msgs) {
         const pr = isProgressMessage(msg.body || '');
         if (!pr || !pr.bookKey || !keys.includes(pr.bookKey)) continue;
         const uid = authorOf(msg);
@@ -790,11 +807,8 @@ export const challengeService = {
 
     try {
       // مهلة قصوى: لا ننتظر سيرفراً نائماً أكثر من 12 ثانية والواجهة تعرض المخزَّن
-      const messagesResult: any = await Promise.race([
-        clubMessagesAPI.list(challenge.id, undefined, 200),
-        new Promise((resolve) => setTimeout(() => resolve(null), 12000)),
-      ]);
-      if (!messagesResult || !messagesResult.ok || !messagesResult.data?.messages) {
+      const allMessages = await listClubMessages(challenge.id, 15000);
+      if (!allMessages) {
         return cached();
       }
 
@@ -807,7 +821,7 @@ export const challengeService = {
       const seriesByUser = new Map<string, ChallengePoint[]>();
       const leftAt = new Map<string, number>();
 
-      for (const msg of messagesResult.data.messages) {
+      for (const msg of allMessages) {
         const progress = isProgressMessage(msg.body || '');
         if (!progress) continue;
         // داخل نادي: لكل كتاب منافسته الخاصة
