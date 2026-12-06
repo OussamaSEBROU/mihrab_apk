@@ -2,7 +2,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Loader2, Download, RefreshCw, ChevronDown, ChevronUp, Trophy, Users, Clock, BookOpen, TrendingUp, CheckCircle2, Star, Landmark } from 'lucide-react';
 import {
-  buildOrganizerReport, toCsv, exportCsv, OrganizerReport,
+  buildOrganizerReport, getCachedOrganizerReport, toCsv, exportCsv, OrganizerReport,
   COMPETITION_COLS, PARTICIPANT_COLS, MEMBER_COLS,
 } from '../../services/organizerReport';
 
@@ -22,16 +22,16 @@ const Stat: React.FC<{ icon: React.ReactNode; value: React.ReactNode; label: str
 type Detail = 'books' | 'people' | 'minutes' | null;
 
 const OrganizerDashboard: React.FC<{ lang: 'ar' | 'en' }> = () => {
-  const [rep, setRep] = useState<OrganizerReport | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [rep, setRep] = useState<OrganizerReport | null>(() => getCachedOrganizerReport());
+  const [loading, setLoading] = useState(() => !getCachedOrganizerReport());
   const [open, setOpen] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
   const [detail, setDetail] = useState<Detail>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    try { setRep(await buildOrganizerReport()); } catch { setRep(null); }
+    if (!getCachedOrganizerReport()) setLoading(true);
+    try { setRep(await buildOrganizerReport()); } catch { /* نُبقي آخر تقرير معروض */ }
     setLoading(false);
   }, []);
   useEffect(() => { load(); }, [load]);
