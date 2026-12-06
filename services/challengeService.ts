@@ -300,21 +300,6 @@ async function onlyActiveMembers<T extends { userId: string }>(clubId: string, l
   return list.filter(p => !p.userId || p.userId === me || active.has(p.userId));
 }
 
-/** أعضاء النادي الفعليون الذين لم يرسلوا تقدّماً بعد: يظهرون في الصدارة بصفر (انضمام تلقائي) ما لم ينسحبوا من الكتاب */
-function addIdleMembers(list: ChallengeParticipant[], sets: MemberSets, exclude: Set<string>): ChallengeParticipant[] {
-  if (!sets.active) return list;
-  const have = new Set(list.map(p => p.userId));
-  const out = [...list];
-  sets.names.forEach((name, uid) => {
-    if (have.has(uid) || exclude.has(uid) || !sets.active!.has(uid)) return;
-    out.push({
-      userId: uid, name, country: '', currentPage: 0, totalPages: 0, percentComplete: 0,
-      readingMinutes: 0, stars: 0, lastUpdated: 0, score: 0, isAdmin: sets.admins ? sets.admins.has(uid) : false,
-    });
-  });
-  return out;
-}
-
 /** كاش قصير لرسائل النادي: لوحة المنظّم وكتب النادي ولوحاته كانت تعيد جلب نفس الصفحات */
 const _msgCache = new Map<string, { at: number; data: any[] }>();
 const _msgInflight = new Map<string, Promise<any[] | null>>();
@@ -442,9 +427,7 @@ function fetchClubBoards(clubId: string, keys: string[]): Promise<Record<string,
       for (const k of keys) {
         const m = latest.get(k) || new Map<string, ChallengeParticipant>();
         const kept = await onlyActiveMembers(clubId, Array.from(m.values()));
-        const left = new Set<string>();
-        leftAt.forEach((_t, lk) => { const [bk, uid] = lk.split('|'); if (bk === k) left.add(uid); });
-        const withIdle = addIdleMembers(kept.map(p => ({ ...p, isAdmin: adminIds ? adminIds.has(p.userId) : p.isAdmin })), sets, left);
+        const withIdle = kept.map(p => ({ ...p, isAdmin: adminIds ? adminIds.has(p.userId) : p.isAdmin }));
         out[k] = sortParticipants(withIdle);
       }
     } catch {}
@@ -934,10 +917,7 @@ export const challengeService = {
         isAdmin: adminIds ? adminIds.has(p.userId) : p.isAdmin,
         history: mergeHistory(p.history || [], seriesByUser.get(p.userId) || []),
       }));
-      const leftNow = new Set<string>();
-      leftAt.forEach((t, uid) => { if (!latestByUser.has(uid)) leftNow.add(uid); });
-      // كل عضو فعلي في النادي يظهر في الصدارة تلقائياً (بصفر) حتى يبدأ القراءة
-      const participants = sortParticipants(addIdleMembers(await onlyActiveMembers(challenge.id, withHistory), sets, leftNow));
+      const participants = sortParticipants(await onlyActiveMembers(challenge.id, withHistory));
 
       // توحيد رمز المنافسة مع رمز النادي (غير حاجب)
       challengeService.syncCanonicalCode(bookId);
