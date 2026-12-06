@@ -57,9 +57,29 @@ export async function saveAndShareQr(link: string, title = 'المحراب', sub
 }
 
 /** يقرأ رابط/رمز الدعوة من ملف صورة QR. يعيد null إن لم يُعثر على QR */
+let _jsqrP: Promise<any> | null = null;
+/** تحميل مكتبة القراءة مسبقاً (مع إعادة المحاولة): أول استدعاء كان يفشل أحياناً أثناء تحميل الوحدة */
+export function preloadQrReader(): Promise<any> {
+  if (!_jsqrP) {
+    _jsqrP = (async () => {
+      let lastErr: unknown;
+      for (let i = 0; i < 3; i++) {
+        try { const mod: any = await import('jsqr'); return mod.default || mod; }
+        catch (e) { lastErr = e; await new Promise(r => setTimeout(r, 400 * (i + 1))); }
+      }
+      throw lastErr;
+    })().catch(e => { _jsqrP = null; throw e; });
+  }
+  return _jsqrP;
+}
+
 export async function decodeQrFromFile(file: File): Promise<string | null> {
-  const mod: any = await import('jsqr');
-  const jsQR = mod.default || mod;
+  try { return await decodeOnce(file); }
+  catch { await new Promise(r => setTimeout(r, 300)); return decodeOnce(file); }   // محاولة ثانية تلقائية
+}
+
+async function decodeOnce(file: File): Promise<string | null> {
+  const jsQR = await preloadQrReader();
   const url = URL.createObjectURL(file);
   try {
     const img: HTMLImageElement = await new Promise((res, rej) => {
