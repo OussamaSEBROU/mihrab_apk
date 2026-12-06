@@ -4,6 +4,8 @@ import { ReadingClub, ClubUserProfile } from '../../types/readingClub';
 import { clubGroupsAPI } from '../../services/readingClubAPI';
 import ConfirmDialog from './shared/ConfirmDialog';
 import { challengeService } from '../../services/challengeService';
+import { clubInviteCode } from '../../services/clubInviteCode';
+import { InviteQrButton } from '../InviteQrButton';
 
 interface ClubCreateProps {
   lang: 'ar' | 'en';
@@ -16,6 +18,7 @@ interface ClubCreateProps {
 export const ClubCreate: React.FC<ClubCreateProps> = ({ lang, books, userProfile, onCreated, onBack }) => {
   const isRTL = lang === 'ar';
   
+  const [createdClub, setCreatedClub] = useState<ReadingClub | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [privacy, setPrivacy] = useState<'private' | 'public' | 'personal'>('private');
@@ -85,7 +88,7 @@ export const ClubCreate: React.FC<ClubCreateProps> = ({ lang, books, userProfile
             if (b?.title) { try { await challengeService.addClubBook(groupId, b.title, b.author || '', (b as any).contentHash); } catch {} }
           }
         }
-        onCreated(response.data.group as any);
+        setCreatedClub(response.data.group as any);
       } else {
         setError(response.error || 'Failed to create club');
       }
@@ -95,6 +98,36 @@ export const ClubCreate: React.FC<ClubCreateProps> = ({ lang, books, userProfile
       setLoading(false);
     }
   };
+
+  if (createdClub) {
+    return (
+      <div className="w-full h-full bg-[#000a00] text-white flex flex-col items-center justify-center p-6 text-center gap-5" dir={isRTL ? 'rtl' : 'ltr'}>
+        <h1 className="text-xl font-black uppercase tracking-widest text-red-500">
+          {lang === 'ar' ? 'تم إنشاء النادي' : 'CLUB CREATED'}
+        </h1>
+        <p className="text-sm font-bold text-white/80">{createdClub.name}</p>
+        <p className="text-xs font-bold text-white/40 max-w-xs leading-relaxed">
+          {lang === 'ar' ? 'نزّل صورة QR وأرسلها لمن تريد دعوتهم؛ يرفعونها عند الانضمام.' : 'Download the QR image and send it to people you want to invite; they upload it to join.'}
+        </p>
+        <InviteQrButton
+          isRTL={isRTL}
+          className="flex-col"
+          getLink={async () => {
+            const t = await clubInviteCode.ensure((createdClub as any)._id, createdClub as any);
+            return t ? clubInviteCode.link(t) : null;
+          }}
+          title={createdClub.name}
+          subtitle={lang === 'ar' ? 'دعوة إلى النادي' : 'Club invitation'}
+        />
+        <button
+          onClick={() => onCreated(createdClub)}
+          className="w-full max-w-xs px-6 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg font-black uppercase tracking-widest transition-colors"
+        >
+          {lang === 'ar' ? 'متابعة' : 'Continue'}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full h-full bg-[#000a00] text-white flex flex-col" dir={isRTL ? 'rtl' : 'ltr'}>
