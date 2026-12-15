@@ -19,7 +19,7 @@ import type { ReadingClub } from '../types/readingClub';
 const MotionDiv = motion.div as any;
 
 // Country list (Arabic + English)
-const COUNTRIES = [
+export const COUNTRIES = [
   { code: 'SA', ar: 'السعودية', en: 'Saudi Arabia' },
   { code: 'EG', ar: 'مصر', en: 'Egypt' },
   { code: 'MA', ar: 'المغرب', en: 'Morocco' },
@@ -110,6 +110,7 @@ export default function ChallengeModal({ lang, book, onClose, onChallengeReady }
       const target = myClubs.find(c => c.club._id === targetClubId);
       if (target) {
         const r = await challengeService.createChallengeInClub(identity, target.club, book.id, book.title, book.author, (book as any).contentHash);
+        try { window.dispatchEvent(new Event('mihrab:sync-book-files')); } catch { /* noop */ }
         setIsLoading(false);
         if (r.success && r.code) { setGeneratedPin(r.code); setMode('success'); }
         else setError(r.error || (isRTL ? 'فشل إنشاء المنافسة' : 'Failed to create challenge'));
