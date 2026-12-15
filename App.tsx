@@ -25,6 +25,7 @@ import ChallengeModal from './components/ChallengeModal';
 import BookSearch from './components/BookSearch';
 import StorageFullDialog from './components/StorageFullDialog';
 import JoinNotice from './components/JoinNotice';
+import ClubBookOffer from './components/ClubBookOffer';
 import { clubInviteCode } from './services/clubInviteCode';
 import RenameDialog from './components/RenameDialog';
 import { findNameDuplicate } from './services/bookNames';
@@ -590,6 +591,43 @@ const App: React.FC = () => {
       alert(lang === 'ar' ? 'حدث خطأ أثناء رفع الكتاب. حاول مجدداً.' : 'Error uploading book. Please try again.');
     } finally {
       setIsExtracting(false);
+    }
+  };
+  // استيراد كتاب منافسة نادٍ (من سحابة النادي أو من جهاز المنضم) باسم الأدمن نفسه ثم يعيده للانضمام للمنافسة
+  const importClubBook = async (data: ArrayBuffer, entry: { title: string; author: string; hash?: string }, shelfId: string, newShelfName?: string): Promise<{ ok: boolean; book?: Book; error?: string }> => {
+    try {
+      const contentHash = await computeFileHash(data);
+      const exist = books.find(b => b.contentHash === contentHash);
+      if (exist) return { ok: true, book: exist };
+      if (findNameDuplicate(books, entry.title, entry.author || '')) return { ok: false, error: dupMessage() };
+      if (!(await ensureSpace(data.byteLength * 2, 'add-book'))) return { ok: false, error: lang === 'ar' ? 'المساحة غير كافية' : 'Not enough storage' };
+      let targetShelf = shelfId;
+      let nextShelves = shelves;
+      if (newShelfName) {
+        const ns: ShelfData = { id: Math.random().toString(36).substr(2, 9), name: newShelfName, color: '#ff0000' };
+        nextShelves = [...shelves, ns]; targetShelf = ns.id;
+      }
+      const bookId = `book_${contentHash.substring(0, 12)}`;
+      await pdfStorage.saveFile(bookId, data.slice(0));
+      let coverUrl: string;
+      try { coverUrl = await pdfStorage.generateCoverFromPDF(data.slice(0)); } catch { coverUrl = generateStyledCover(bookId, entry.title); }
+      await pdfStorage.saveCover(bookId, coverUrl);
+      const newBook: Book = {
+        id: bookId, contentHash, shelfId: targetShelf, title: entry.title,
+        author: (entry.author || '').trim() || (lang === 'ar' ? 'مؤلف مجهول' : 'Unknown Scribe'),
+        cover: coverUrl, content: "[VISUAL_PDF_MODE]", timeSpentSeconds: 0, dailyTimeSeconds: 0,
+        lastReadDate: getGMTDateString(), stars: 0, addedAt: Date.now(), lastPage: 0, annotations: [],
+      };
+      if (newShelfName) { setShelves(nextShelves); storageService.saveShelves(nextShelves); }
+      const updated = [newBook, ...books];
+      setBooks(updated);
+      storageService.saveBooks(updated);
+      setActiveShelfId(targetShelf);
+      setActiveBookIndex(0);
+      return { ok: true, book: newBook };
+    } catch (err) {
+      console.error('Club book import failed:', err);
+      return { ok: false, error: lang === 'ar' ? 'حدث خطأ أثناء إضافة الكتاب' : 'Error adding the book' };
     }
   };
   const dupMessage = () => lang === 'ar'
@@ -1668,6 +1706,7 @@ const App: React.FC = () => {
           )}
           <StorageFullDialog lang={lang as any} />
           <JoinNotice lang={lang as any} />
+          <ClubBookOffer lang={lang as any} shelves={shelves} onImport={importClubBook} onOpenBook={(b) => { setSelectedBook(b); setView(ViewState.READER); }} />
           {renameTarget && (
             <RenameDialog
               lang={lang as any}
