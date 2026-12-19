@@ -1,0 +1,107 @@
+// عروض منافسات النادي الجديدة + رفع نسخة الكتاب للسحابة (للأدمن) وتحميلها (للمنضم)
+import { challengeService, entryMatches } from './challengeService';
+import { clubFilesAPI, CLUB_FILE_MAX_BYTES } from './readingClubAPI';
+import { readingClubAuth } from './readingClubAuth';
+import { pdfStorage } from './pdfStorage';
+import { storageService } from './storageService';
+import type { ClubBookEntry } from '../types/challenge';
+import type { ReadingClub } from '../types/readingClub';
+
+export interface BookOffer { club: ReadingClub; entry: ClubBookEntry }
+
+export const SYNC_FILES_EVENT = 'mihrab:sync-book-files';
+const DISMISS_KEY = 'mihrab_offer_dismissed';
+const UNSUPPORTED_KEY = 'mihrab_club_files_unsupported';
+const TRY_KEY = 'mihrab_club_file_tries';
+
+const readJson = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
+const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* noop */ } };
+
+export const offerId = (clubId: string, key: string) => `${clubId}|${key}`;
+export const dismissOffer = (clubId: string, key: string) => {
+  const l: string[] = readJson(DISMISS_KEY, []);
+  if (!l.includes(offerId(clubId, key))) writeJson(DISMISS_KEY, [...l, offerId(clubId, key)].slice(-200));
+};
+
+/** كتب منافسات في أنديتي ليست في مكتبتي ولم أنضم لها ولم أرفضها */
+export async function checkBookOffers(): Promise<BookOffer[]> {
+  if (!readingClubAuth.isLoggedIn()) return [];
+  const dismissed = new Set<string>(readJson(DISMISS_KEY, []));
+  const joined = challengeService.getAll();
+  const lib = storageService.getBooks();
+  const clubs = (await challengeService.getMyClubs()).slice(0, 10);
+  const out: BookOffer[] = [];
+  for (const { club } of clubs) {
+    let entries: ClubBookEntry[] = [];
+    try { entries = await challengeService.getRegistryBooks(club._id); } catch { continue; }
+    for (const e of entries) {
+      if (dismissed.has(offerId(club._id, e.key))) continue;
+      if (joined.some(c => c.clubId === club._id && c.bookKey === e.key)) continue;
+      if (lib.some(b => entryMatches(e, b.title, (b as any).contentHash))) continue;
+      out.push({ club, entry: e });
+    }
+  }
+  return out;
+}
+
+let _syncing = false;
+/** الأدمن: يرفع نسخة كل كتاب منافسة لسحابة النادي (مرة واحدة) ويسجّل رابطه في سجل النادي */
+export async function syncBookFiles(): Promise<void> {
+  if (_syncing || !readingClubAuth.isLoggedIn()) return;
+  const bad = readJson<number>(UNSUPPORTED_KEY, 0);
+  if (bad && Date.now() - bad < 6 * 3600 * 1000) return;   // الخادم لا يدعم الملفات: لا نكرّر المحاولة كل دقيقة
+  _syncing = true;
+  try {
+    const tries: Record<string, number> = readJson(TRY_KEY, {});
+    const lib = storageService.getBooks();
+    const clubs = (await challengeService.getMyClubs()).filter(c => c.canManage);
+    for (const { club } of clubs) {
+      const entries = await challengeService.getRegistryBooks(club._id).catch(() => [] as ClubBookEntry[]);
+      for (const e of entries) {
+        if (e.fileUrl) continue;
+        const id = offerId(club._id, e.key);
+        if (tries[id] && Date.now() - tries[id] < 30 * 60 * 1000) continue;
+        const book: any = lib.find(b => entryMatches(e, b.title, (b as any).contentHash));
+        if (!book) continue;
+        const buf = await pdfStorage.getFile(book.id);
+        if (!buf || buf.byteLength === 0 || buf.byteLength > CLUB_FILE_MAX_BYTES) continue;
+        tries[id] = Date.now(); writeJson(TRY_KEY, tries);
+        const file = new File([buf], `${(e.title || 'book').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.pdf`, { type: 'application/pdf' });
+        const r = await clubFilesAPI.upload(club._id, file);
+        if (!r.ok || !r.url) {
+          if (r.error === 'NOT_SUPPORTED') { writeJson(UNSUPPORTED_KEY, Date.now()); return; }
+          continue;
+        }
+        await challengeService.setClubBookFile(club._id, e.key, { fileUrl: r.url, fileSize: buf.byteLength, hash: book.contentHash });
+        delete tries[id]; writeJson(TRY_KEY, tries);
+      }
+    }
+  } catch { /* غير حاجب */ } finally { _syncing = false; }
+}
+
+/** تحميل نسخة الكتاب من السحابة مع نسبة التقدّم */
+export async function downloadClubBookFile(url: string, onProgress?: (pct: number) => void): Promise<ArrayBuffer> {
+  const token = readingClubAuth.getToken();
+  const go = async (auth: boolean) => {
+    const r = await fetch(url, auth && token ? { headers: { Authorization: `Bearer ${token}` } } : {});
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r;
+  };
+  let res: Response;
+  try { res = await go(true); } catch { res = await go(false); }
+  const total = Number(res.headers.get('content-length')) || 0;
+  if (!res.body || !total) { const b = await res.arrayBuffer(); onProgress?.(100); return b; }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) { chunks.push(value); got += value.length; onProgress?.(Math.min(99, Math.round((got / total) * 100))); }
+  }
+  const out = new Uint8Array(got);
+  let off = 0;
+  for (const c of chunks) { out.set(c, off); off += c.length; }
+  onProgress?.(100);
+  return out.buffer;
+}
