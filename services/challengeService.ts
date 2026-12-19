@@ -1059,6 +1059,17 @@ export const challengeService = {
     withCurrentBook(readBooksCache(clubId).books, club),
   fetchClubBoards: (clubId: string, keys: string[]) => fetchClubBoards(clubId, keys),
 
+  /** سجل كتب النادي كما نشره الأدمن (بلا الكتاب الحالي الاصطناعي) */
+  getRegistryBooks: (clubId: string): Promise<ClubBookEntry[]> => fetchClubBooks(clubId),
+
+  /** يلحق رابط نسخة الكتاب السحابية (وبصمته إن غابت) بمدخله في سجل النادي — للأدمن فقط */
+  setClubBookFile: async (clubId: string, key: string, file: { fileUrl: string; fileSize?: number; hash?: string }): Promise<void> => {
+    const books = await fetchClubBooks(clubId);
+    if (!books.some(b => b.key === key)) return;
+    const next = books.map(b => b.key === key ? { ...b, fileUrl: file.fileUrl, ...(file.fileSize ? { fileSize: file.fileSize } : {}), ...(!b.hash && file.hash ? { hash: file.hash } : {}) } : b);
+    await postBooksSnapshot(clubId, next);
+  },
+
   /**
    * تسجيل كتاب في النادي مع منع التداخل:
    * • الملف نفسه (بصمة) مسجَّل سابقاً ⇒ يُعاد المدخل نفسه مهما كان الاسم
