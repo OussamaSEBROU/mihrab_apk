@@ -1706,7 +1706,7 @@ const App: React.FC = () => {
           )}
           <StorageFullDialog lang={lang as any} />
           <JoinNotice lang={lang as any} />
-          <ClubBookOffer lang={lang as any} shelves={shelves} onImport={importClubBook} onOpenBook={(b) => { setSelectedBook(b); setView(ViewState.READER); }} />
+          <ClubBookOffer lang={lang as any} idle={view === ViewState.SHELF} shelves={shelves} onImport={importClubBook} onOpenBook={(b) => { setSelectedBook(b); setView(ViewState.READER); }} />
           {renameTarget && (
             <RenameDialog
               lang={lang as any}
