@@ -103,6 +103,7 @@ export default function ClubBooksSection({ lang, club, canManage, books, onOpenB
     try {
       const picked = library.find(x => String(x.id) === addPickId && x.title === title);
       await challengeService.addClubBook(club._id, title, author, picked?.contentHash);
+      try { window.dispatchEvent(new Event('mihrab:sync-book-files')); } catch { /* noop */ }
       setEntries(await challengeService.getClubBooks(club._id, club));
       setTitle(''); setAuthor(''); setAdding(false);
     } finally { setBusy(false); }
