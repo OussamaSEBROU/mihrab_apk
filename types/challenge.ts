@@ -60,6 +60,8 @@ export interface ClubBookEntry {
   title: string;
   author: string;
   hash?: string;   // بصمة محتوى ملف الكتاب (SHA-256) — تُعرِّف الكتاب مهما اختلف اسمه
+  fileUrl?: string;   // رابط نسخة الكتاب في سحابة النادي (يرفعها الأدمن ليحمّلها المنضمون الجدد)
+  fileSize?: number;
 }
 
 // لقطة سجل كتب النادي (تُرسل كرسالة نظام داخل مجموعة النادي)
