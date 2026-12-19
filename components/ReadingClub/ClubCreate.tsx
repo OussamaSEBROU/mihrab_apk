@@ -88,6 +88,7 @@ export const ClubCreate: React.FC<ClubCreateProps> = ({ lang, books, userProfile
             if (b?.title) { try { await challengeService.addClubBook(groupId, b.title, b.author || '', (b as any).contentHash); } catch {} }
           }
         }
+        if (groupId && bookIds.length) { try { window.dispatchEvent(new Event('mihrab:sync-book-files')); } catch { /* noop */ } }
         setCreatedClub(response.data.group as any);
       } else {
         setError(response.error || 'Failed to create club');
