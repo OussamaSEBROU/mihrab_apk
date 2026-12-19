@@ -4,6 +4,7 @@ import { clubFilesAPI, CLUB_FILE_MAX_BYTES } from './readingClubAPI';
 import { readingClubAuth } from './readingClubAuth';
 import { pdfStorage } from './pdfStorage';
 import { storageService } from './storageService';
+import { pushNotice } from './joinInbox';
 import type { ClubBookEntry } from '../types/challenge';
 import type { ReadingClub } from '../types/readingClub';
 
@@ -69,9 +70,15 @@ export async function syncBookFiles(): Promise<void> {
         const file = new File([buf], `${(e.title || 'book').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.pdf`, { type: 'application/pdf' });
         const r = await clubFilesAPI.upload(club._id, file);
         if (!r.ok || !r.url) {
-          if (r.error === 'NOT_SUPPORTED') { writeJson(UNSUPPORTED_KEY, Date.now()); return; }
+          if (r.error === 'NOT_SUPPORTED') {
+            writeJson(UNSUPPORTED_KEY, Date.now());
+            pushNotice({ kind: 'accepted', title: 'الخادم لا يدعم رفع الملفات بعد', sub: 'سيختار المنضمون ملف الكتاب من أجهزتهم' });
+            return;
+          }
+          pushNotice({ kind: 'accepted', title: 'تعذّر رفع نسخة الكتاب للسحابة', sub: `${e.title} · ${r.error || ''}` });
           continue;
         }
+        pushNotice({ kind: 'accepted', title: 'رُفعت نسخة الكتاب لسحابة النادي', sub: e.title });
         await challengeService.setClubBookFile(club._id, e.key, { fileUrl: r.url, fileSize: buf.byteLength, hash: book.contentHash });
         delete tries[id]; writeJson(TRY_KEY, tries);
       }
