@@ -4,7 +4,7 @@ import type { Language, Book, ChatMessage, Annotation } from '../types';
 import { translations } from '../i18n/translations';
 import { storageService } from '../services/storageService';
 import { pdfStorage } from '../services/pdfStorage';
-// import { syncBridge } from '../services/syncBridge';
+import { syncBridge } from '../services/syncBridge';
 import { challengeService } from '../services/challengeService';
 import ChallengeLeaderboard from './ChallengeLeaderboard';
 import WisdomIndex from './WisdomIndex';
@@ -281,7 +281,7 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
             // Sync to storage every 30 seconds
             if (next % 30 === 0) {
               syncDelta();
-              syncBridge.recordActivity(); // Track activity for re-engagement system
+              try { syncBridge.recordActivity(); } catch { /* تتبّع النشاط غير حيوي: لا يجوز أن يُسقط القارئ */ }   // Track activity for re-engagement system
               // Sync challenge progress every 60 seconds
               if (next % 60 === 0 && challengeService.getChallengeForBook(book.id)) {
                 challengeService.syncProgress(
