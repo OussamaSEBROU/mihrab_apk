@@ -21,9 +21,11 @@ interface Props {
   shelves: ShelfData[];
   onImport: (data: ArrayBuffer, entry: BookOffer['entry'], shelfId: string, newShelfName?: string) => Promise<ClubBookImportResult>;
   onOpenBook: (book: Book) => void;
+  /** true حين يكون المستخدم في الرف (لا قارئ مفتوح): الرفع للسحابة الثقيل لا يجري أثناء القراءة */
+  idle: boolean;
 }
 
-const ClubBookOffer: React.FC<Props> = ({ lang, shelves, onImport, onOpenBook }) => {
+const ClubBookOfferInner: React.FC<Props> = ({ lang, shelves, onImport, onOpenBook, idle }) => {
   const isRTL = lang === 'ar';
   const [queue, setQueue] = useState<BookOffer[]>([]);
   const [open, setOpen] = useState(false);              // نافذة الإعداد (بعد «نعم»)
@@ -36,6 +38,11 @@ const ClubBookOffer: React.FC<Props> = ({ lang, shelves, onImport, onOpenBook })
   const [err, setErr] = useState('');
   const [needFile, setNeedFile] = useState(false);
   const checking = useRef(false);
+  const idleRef = useRef(idle);
+  idleRef.current = idle;
+  const syncPending = useRef(true);
+  const trySync = useCallback(() => { if (idleRef.current && !document.hidden) { syncPending.current = false; syncBookFiles(); } else syncPending.current = true; }, []);
+  useEffect(() => { if (idle && syncPending.current) { const t = setTimeout(trySync, 4000); return () => clearTimeout(t); } }, [idle, trySync]);
 
   const head = queue[0];
   const identity = challengeService.getIdentity();
@@ -44,19 +51,19 @@ const ClubBookOffer: React.FC<Props> = ({ lang, shelves, onImport, onOpenBook })
     if (checking.current || document.hidden) return;
     checking.current = true;
     try {
-      syncBookFiles();   // الأدمن: رفع نسخ كتب المنافسات للسحابة في الخلفية
+      trySync();   // الأدمن: رفع نسخ كتب المنافسات للسحابة (فقط وهو في الرف لا أثناء القراءة)
       const found = await checkBookOffers();
       setQueue(q => (q.length && open ? q : found));
     } catch { /* غير حاجب */ } finally { checking.current = false; }
-  }, [open]);
+  }, [open, trySync]);
 
   useEffect(() => {
     const first = setTimeout(run, 8000);
     const iv = setInterval(run, 5 * 60 * 1000);
-    const h = () => { syncBookFiles(); };
+    const h = () => { trySync(); };
     window.addEventListener(SYNC_FILES_EVENT, h);
     return () => { clearTimeout(first); clearInterval(iv); window.removeEventListener(SYNC_FILES_EVENT, h); };
-  }, [run]);
+  }, [run, trySync]);
 
   useEffect(() => {
     if (!open) return;
@@ -215,5 +222,17 @@ const ClubBookOffer: React.FC<Props> = ({ lang, shelves, onImport, onOpenBook })
     </>
   );
 };
+
+// أي خطأ في هذا المكوّن لا يجوز أن يُسقط الواجهة كلها (شاشة سوداء): نعزله بحدّ أخطاء
+class OfferBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(e: unknown) { console.error('ClubBookOffer crashed', e); }
+  render() { return (this as any).state.failed ? null : (this as any).props.children; }
+}
+
+const ClubBookOffer: React.FC<Props> = (props) => (
+  <OfferBoundary><ClubBookOfferInner {...props} /></OfferBoundary>
+);
 
 export default ClubBookOffer;
