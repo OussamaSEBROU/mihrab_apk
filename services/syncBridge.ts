@@ -1,7 +1,6 @@
 import { Device } from '@capacitor/device';
 import { App as CapApp } from '@capacitor/app';
 import { getDB } from './pdfStorage';
-import { deepSessionService } from './deepSessionService';
 
 // رابط الـ Backend الجديد والمطور على موقع Render
 const API_BASE_URL = 'https://mihrabadminv2.onrender.com/api';
@@ -92,6 +91,8 @@ const _getHasUpdated = async (): Promise<boolean> => {
 
 // ===== بناء الحمولة الكاملة مع كل التفاصيل المطلوبة =====
 const _buildFullPayload = async (books: any[], shelves: any[], activeStatus: string) => {
+  // استيراد كسول: deepSessionService يستورد syncBridge، فالاستيراد الثابت كان يصنع دورة (circular import) تُربك ترتيب التحميل
+  const { deepSessionService } = await import('./deepSessionService');
   const deviceId = await syncBridge.getDeviceId();
   const appVersion = await _getAppVersion();
   const hasUpdated = await _getHasUpdated();
