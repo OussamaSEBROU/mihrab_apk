@@ -9,6 +9,7 @@ import { BookOpen, Plus, Pencil, Trash2, Trophy, Loader2, ChevronDown, X, LogIn,
 import type { ReadingClub } from '../../types/readingClub';
 import type { ClubBookEntry, ChallengeParticipant } from '../../types/challenge';
 import { forceUploadBook } from '../../services/clubBookOffers';
+import { clubFilesAPI } from '../../services/readingClubAPI';
 import { challengeService, titleMatches, entryMatches, makeBookKey } from '../../services/challengeService';
 
 interface Props {
@@ -125,7 +126,10 @@ export default function ClubBooksSection({ lang, club, canManage, books, onOpenB
   const handleRemove = async (key: string) => {
     setBusy(true);
     try {
+      const gone = entries.find(x => x.key === key);
       await challengeService.removeClubBook(club._id, key);
+      // نحذف النسخة السحابية لتوفير المساحة (إلا إن كان كتاب آخر يشاركها)
+      if (gone?.fileUrl && !entries.some(x => x.key !== key && x.fileUrl === gone.fileUrl)) clubFilesAPI.remove(gone.fileUrl);
       setEntries(await challengeService.getClubBooks(club._id, club));
     } finally { setBusy(false); setConfirmKey(null); }
   };
