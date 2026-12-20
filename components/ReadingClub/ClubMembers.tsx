@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, ArrowRight, MoreVertical, Copy, Loader2, Check, X, Share2, Link2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, MoreVertical, Copy, Loader2, Check, X, Share2, Link2, BookOpen, Moon, Star, Flame, Leaf, Gem, Feather, Flower2, Mountain, Waves, Drama, Landmark } from 'lucide-react';
 import { ReadingClub, ClubUserProfile, ClubMember, getMemberNickname, getMemberAvatar, getMemberId } from '../../types/readingClub';
 import { clubMembersAPI, clubInvitesAPI, clubGroupsAPI } from '../../services/readingClubAPI';
 import ConfirmDialog from './shared/ConfirmDialog';
@@ -8,7 +8,24 @@ import { clubInviteCode } from '../../services/clubInviteCode';
 import AdminPermissionsDialog from './AdminPermissionsDialog';
 
 const MotionDiv = motion.div as any;
-const AVATARS = ['📖','🌙','⭐','🔥','🌿','💎','🦋','🌸','🏔️','🌊','🎭','🕌'];
+// صور الأعضاء: أيقونات خطية داخل شارة بسيطة (نفس ترتيب الفهارس القديمة للرموز التعبيرية)
+const AVATAR_ICONS: any[] = [BookOpen, Moon, Star, Flame, Leaf, Gem, Feather, Flower2, Mountain, Waves, Drama, Landmark];
+const AVATAR_TONES = [
+  { ring: 'border-red-500/40', bg: 'from-red-600/25 to-red-950/40', ic: 'text-red-400', glow: 'shadow-[0_0_12px_rgba(220,38,38,0.25)]' },
+  { ring: 'border-amber-500/40', bg: 'from-amber-500/20 to-amber-950/40', ic: 'text-amber-400', glow: 'shadow-[0_0_12px_rgba(245,158,11,0.22)]' },
+  { ring: 'border-emerald-500/40', bg: 'from-emerald-500/20 to-emerald-950/40', ic: 'text-emerald-400', glow: 'shadow-[0_0_12px_rgba(16,185,129,0.22)]' },
+];
+function MemberAvatar({ index }: { index?: number }) {
+  const i = typeof index === 'number' && index >= 0 ? index % AVATAR_ICONS.length : 0;
+  const Icon = AVATAR_ICONS[i];
+  const t = AVATAR_TONES[i % AVATAR_TONES.length];
+  return (
+    <div className={`relative w-10 h-10 shrink-0 rounded-full flex items-center justify-center border bg-gradient-to-br ${t.bg} ${t.ring} ${t.glow}`}>
+      <span className="absolute inset-[3px] rounded-full border border-white/5 pointer-events-none" />
+      <Icon size={18} strokeWidth={1.75} className={`${t.ic} drop-shadow-[0_0_4px_currentColor]`} />
+    </div>
+  );
+}
 
 interface Props {
   lang: 'ar' | 'en';
@@ -298,9 +315,7 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
               {requests.map(req => (
                 <div key={req._id} className="bg-gray-900 border border-gray-800 rounded-xl p-3 flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-gray-800 flex items-center justify-center text-xl">
-                      {AVATARS[req.userId?.avatarIndex] || '📖'}
-                    </div>
+                    <MemberAvatar index={req.userId?.avatarIndex} />
                     <span className="text-sm font-bold">{req.userId?.nickname}</span>
                   </div>
                   <div className="flex gap-2">
@@ -330,9 +345,7 @@ export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }
                   <MotionDiv key={member._id} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
                     className="bg-gray-900 border border-gray-800 rounded-xl p-3 flex items-center justify-between relative">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-gray-800 flex items-center justify-center text-xl">
-                        {AVATARS[getMemberAvatar(member)] || '📖'}
-                      </div>
+                      <MemberAvatar index={getMemberAvatar(member)} />
                       <div>
                         <div className="text-sm font-bold">{getMemberNickname(member)}</div>
                         <div className={`text-[9px] font-black tracking-normal border border-transparent rounded px-1 inline-block mt-1 ${roleBadge.color}`}>
