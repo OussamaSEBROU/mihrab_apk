@@ -8,6 +8,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { BookOpen, Plus, Pencil, Trash2, Trophy, Loader2, ChevronDown, X, LogIn, LogOut, ExternalLink } from 'lucide-react';
 import type { ReadingClub } from '../../types/readingClub';
 import type { ClubBookEntry, ChallengeParticipant } from '../../types/challenge';
+import { forceUploadBook } from '../../services/clubBookOffers';
 import { challengeService, titleMatches, entryMatches, makeBookKey } from '../../services/challengeService';
 
 interface Props {
@@ -28,6 +29,18 @@ export default function ClubBooksSection({ lang, club, canManage, books, onOpenB
   const [boards, setBoards] = useState<Record<string, ChallengeParticipant[]>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [upKey, setUpKey] = useState<string | null>(null);
+  const [upMsg, setUpMsg] = useState<Record<string, string>>({});
+  const uploadCloud = async (b: ClubBookEntry) => {
+    if (upKey) return;
+    setUpKey(b.key); setUpMsg(m => ({ ...m, [b.key]: '' }));
+    try {
+      const r = await forceUploadBook(club._id, b);
+      if (r.ok) setEntries(await challengeService.getClubBooks(club._id, club));
+      setUpMsg(m => ({ ...m, [b.key]: r.ok ? (isRTL ? 'رُفعت نسخة الكتاب للسحابة' : 'Cloud copy uploaded') : (r.error || '') }));
+    } catch (e: any) { setUpMsg(m => ({ ...m, [b.key]: String(e?.message || e) })); }
+    finally { setUpKey(null); }
+  };
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
@@ -296,6 +309,21 @@ export default function ClubBooksSection({ lang, club, canManage, books, onOpenB
                     )
                   )}
                 </div>
+                {canManage && (
+                  <div className="px-3 py-2 border-t border-white/5 flex items-center gap-2 flex-wrap">
+                    <span className={`text-[10px] font-bold ${b.fileUrl ? 'text-emerald-400' : 'text-white/40'}`}>
+                      {b.fileUrl ? (isRTL ? 'نسخة سحابية جاهزة للمنضمين' : 'Cloud copy ready for new members') : (isRTL ? 'لا توجد نسخة سحابية' : 'No cloud copy')}
+                    </span>
+                    {!b.fileUrl && lib && (
+                      <button onClick={() => uploadCloud(b)} disabled={!!upKey}
+                        className="h-7 px-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 text-[10px] font-black disabled:opacity-50 flex items-center gap-1.5">
+                        {upKey === b.key && <Loader2 size={11} className="animate-spin" />}
+                        {isRTL ? 'رفع نسخة للسحابة الآن' : 'Upload cloud copy now'}
+                      </button>
+                    )}
+                    {upMsg[b.key] && <span className="text-[10px] font-bold text-white/60 w-full">{upMsg[b.key]}</span>}
+                  </div>
+                )}
                 {isAmbiguous(b) && (
                   <div className="px-3 py-2 border-t border-sky-600/25 bg-sky-600/10 space-y-1.5">
                     <p className="text-[10px] font-bold text-sky-300 leading-relaxed">
