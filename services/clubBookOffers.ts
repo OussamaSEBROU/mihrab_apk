@@ -69,7 +69,7 @@ async function uploadSmart(clubId: string, file: File): Promise<UploadOutcome> {
     const p = await clubFilesAPI.upload(clubId, probe);
     if (p.ok) return { ...r, message: `الخادم يقبل الرفع لكنه يقطع الملف الكبير (${mb} ميغابايت): حدّ الحجم في الخادم أو الاستضافة` };
     if (p.error === 'NOT_SUPPORTED') return { ...r, message: 'الخادم لا يدعم رفع الملفات (المسار غير موجود)' };
-    if (p.error === 'NETWORK' || p.error === 'TIMEOUT') return { ...r, message: 'تعذّر الوصول إلى مسار الملفات في الخادم (الخادم متوقف أو CORS يمنع الرفع)' };
+    if (p.error === 'NETWORK' || p.error === 'TIMEOUT') return { ...r, message: 'مسار رفع الملفات غير جاهز في الخادم: حتى الملف الصغير يُقطع (المسار غير موجود أو بلا CORS). التفاصيل: docs/server/clubFiles.route.js' };
     return { ...r, message: `الخادم يرفض الرفع: ${p.error}` };
   }
   if (r.error === 'FILE_TOO_LARGE') return { ...r, message: 'حجم الكتاب أكبر من 100 ميغابايت' };
