@@ -10,7 +10,8 @@ export async function makeQrDataUrl(text: string): Promise<string> {
 }
 
 /** بطاقة QR بهوية المحراب: خلفية سوداء، خط أحمر، عنوان، والرمز على لوح أبيض (التباين الكامل يضمن سهولة المسح) */
-export async function makeBrandedQrDataUrl(link: string, title: string, subtitle?: string): Promise<string> {
+export type QrKind = 'club' | 'competition';
+export async function makeBrandedQrDataUrl(link: string, title: string, subtitle?: string, kind: QrKind = 'competition'): Promise<string> {
   const qr = await makeQrDataUrl(link);
   const img: HTMLImageElement = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('qr')); i.src = qr; });
   const W = 720, H = 960;
@@ -34,16 +35,17 @@ export async function makeBrandedQrDataUrl(link: string, title: string, subtitle
   g.fillStyle = '#ffffff';
   g.beginPath(); (g as any).roundRect ? (g as any).roundRect(bx - 24, by - 24, box + 48, box + 48, 28) : g.rect(bx - 24, by - 24, box + 48, box + 48); g.fill();
   g.drawImage(img, bx, by, box, box);
-  g.fillStyle = 'rgba(255,255,255,0.75)'; fit('ارفع هذه الصورة في المحراب للانضمام إلى المنافسة', 26, 700, W - 80);
-  g.fillText('ارفع هذه الصورة في المحراب للانضمام إلى المنافسة', W / 2, by + box + 90);
+  const cap = kind === 'club' ? 'ارفع هذه الصورة في المحراب للانضمام إلى النادي' : 'ارفع هذه الصورة في المحراب للانضمام إلى المنافسة';
+  g.fillStyle = 'rgba(255,255,255,0.75)'; fit(cap, 26, 700, W - 80);
+  g.fillText(cap, W / 2, by + box + 90);
   g.fillStyle = 'rgba(255,255,255,0.35)'; g.font = `700 22px ${family}`;
   g.fillText('زر «رفع QR» في نافذة الانضمام', W / 2, by + box + 135);
   return c.toDataURL('image/png');
 }
 
 /** يحفظ صورة QR في المستندات ثم يفتح المشاركة (أو ينزّلها في المتصفح) */
-export async function saveAndShareQr(link: string, title = 'المحراب', subtitle?: string, filename = 'mihrab-invite-qr.png'): Promise<void> {
-  const dataUrl = await makeBrandedQrDataUrl(link, title, subtitle);
+export async function saveAndShareQr(link: string, title = 'المحراب', subtitle?: string, kind: QrKind = 'competition', filename = 'mihrab-invite-qr.png'): Promise<void> {
+  const dataUrl = await makeBrandedQrDataUrl(link, title, subtitle, kind);
   const b64 = dataUrl.split(',')[1];
   try {
     const written = await Filesystem.writeFile({ path: filename, data: b64, directory: Directory.Documents, recursive: true });
