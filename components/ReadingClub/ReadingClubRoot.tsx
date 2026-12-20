@@ -63,7 +63,7 @@ export default function ReadingClubRoot({ lang, books, onBack, inviteToken, onOp
           readingClubSync.connect();
           try {
             const result = await clubGroupsAPI.getMyGroups();
-            if (result.ok && result.data) setClubs(result.data);
+            if (result.ok && result.data) setClubs((result.data as ReadingClub[]).filter(Boolean));
           } catch (error) {
             console.error('Failed to load groups', error);
           }
@@ -91,7 +91,7 @@ export default function ReadingClubRoot({ lang, books, onBack, inviteToken, onOp
   const refreshClubs = async () => {
     try {
       const result = await clubGroupsAPI.getMyGroups();
-      if (result.ok && result.data) setClubs(result.data);
+      if (result.ok && result.data) setClubs((result.data as ReadingClub[]).filter(Boolean));
     } catch (error) {
       console.error('Failed to refresh groups', error);
     }
@@ -171,7 +171,7 @@ export default function ReadingClubRoot({ lang, books, onBack, inviteToken, onOp
                 inviteToken={inviteTokenState} 
                 userProfile={profile}
                 onJoined={(joinedClub) => {
-                  setClubs([...clubs, joinedClub]);
+                  if (joinedClub) setClubs([...clubs, joinedClub]);
                   setSelectedClub(joinedClub);
                   setInviteTokenState(undefined);
                   setView('page');
@@ -219,6 +219,7 @@ export default function ReadingClubRoot({ lang, books, onBack, inviteToken, onOp
           {view === 'create' && profile && (
             <MotionDiv key="create" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }} className="h-full">
               <ClubCreate lang={lang} books={books} userProfile={profile} onCreated={(c) => { 
+                if (!c) { setView('list'); refreshClubs(); return; }
                 setSelectedClub(c); 
                 setClubs([...clubs, c]);
                 setView('page'); 
