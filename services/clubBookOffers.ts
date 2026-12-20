@@ -112,3 +112,25 @@ export async function downloadClubBookFile(url: string, onProgress?: (pct: numbe
   onProgress?.(100);
   return out.buffer;
 }
+
+/** رفع يدوي فوري لنسخة كتاب منافسة (للأدمن) مع نتيجة صريحة بدل الصمت */
+export async function forceUploadBook(clubId: string, entry: ClubBookEntry): Promise<{ ok: boolean; error?: string }> {
+  const lib: any = storageService.getBooks().find(b => entryMatches(entry, b.title, (b as any).contentHash));
+  if (!lib) return { ok: false, error: 'الكتاب ليس في مكتبتك' };
+  const buf = await pdfStorage.getFile(lib.id);
+  if (!buf || !buf.byteLength) return { ok: false, error: 'تعذّرت قراءة ملف الكتاب من جهازك' };
+  if (buf.byteLength > CLUB_FILE_MAX_BYTES) return { ok: false, error: 'حجم الكتاب أكبر من 100 ميغابايت' };
+  const file = new File([buf], `${(entry.title || 'book').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.pdf`, { type: 'application/pdf' });
+  const r = await clubFilesAPI.upload(clubId, file);
+  if (!r.ok || !r.url) {
+    const map: Record<string, string> = {
+      NOT_SUPPORTED: 'الخادم لا يدعم رفع الملفات (المسار /groups/:id/files غير موجود)',
+      NO_URL: 'ردّ الخادم بلا رابط للملف',
+      NETWORK: 'تعذّر الاتصال بالخادم',
+      TIMEOUT: 'انتهت مهلة الرفع',
+    };
+    return { ok: false, error: map[r.error || ''] || `فشل الرفع: ${r.error || 'غير معروف'}` };
+  }
+  await challengeService.setClubBookFile(clubId, entry.key, { fileUrl: r.url, fileSize: buf.byteLength, hash: lib.contentHash });
+  return { ok: true };
+}
