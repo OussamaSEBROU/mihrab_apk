@@ -112,6 +112,7 @@ export const ClubCreate: React.FC<ClubCreateProps> = ({ lang, books, userProfile
         </p>
         <InviteQrButton
           isRTL={isRTL}
+          kind="club"
           className="flex-col"
           getLink={async () => {
             const t = await clubInviteCode.ensure((createdClub as any)._id, createdClub as any);
