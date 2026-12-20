@@ -1,426 +1,457 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Trophy, Plus, Users, BookOpen, RefreshCw, Lock, Globe, User, UserPlus, Link2, Loader2, X, AlertCircle, Pencil, Trash2, QrCode } from 'lucide-react';
-import { decodeQrFromFile, preloadQrReader } from '../../services/inviteQr';
+import React, { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
+import { InviteQrButton } from '../InviteQrButton';
+import { ArrowLeft, ArrowRight, MoreVertical, Copy, Loader2, Check, X, Share2, Link2 } from 'lucide-react';
+import { ReadingClub, ClubUserProfile, ClubMember, getMemberNickname, getMemberAvatar, getMemberId } from '../../types/readingClub';
+import { clubMembersAPI, clubInvitesAPI, clubGroupsAPI } from '../../services/readingClubAPI';
 import ConfirmDialog from './shared/ConfirmDialog';
-import { ReadingClub, ClubUserProfile } from '../../types/readingClub';
+import { clubInviteCode } from '../../services/clubInviteCode';
+import AdminPermissionsDialog from './AdminPermissionsDialog';
 
-// const MotionDiv = motion.div as any;
+const MotionDiv = motion.div as any;
+const AVATARS = ['📖','🌙','⭐','🔥','🌿','💎','🦋','🌸','🏔️','🌊','🎭','🕌'];
 
-interface ClubListProps {
+interface Props {
   lang: 'ar' | 'en';
-  clubs: ReadingClub[];
+  club: ReadingClub;
   userProfile: ClubUserProfile;
-  onCreateClub: () => void;
-  onSelectClub: (club: ReadingClub) => void;
-  onRefresh?: () => void;
-  /** لوحة المنظّم (للأدمن/المنظّم) */
-  onOpenOrganizer?: () => void;
-  loading?: boolean;
-  onJoinWithToken?: (token: string) => void;
-  /** تعديل/حذف النادي (للمالك) */
-  onEditClub?: (club: ReadingClub) => void;
-  onDeleteClub?: (club: ReadingClub) => Promise<boolean>;
+  isOwner: boolean;
+  onBack: () => void;
 }
 
-export const ClubList: React.FC<ClubListProps> = ({ 
-  lang, 
-  clubs, 
-  userProfile, 
-  onCreateClub, 
-  onSelectClub, 
-  onRefresh,
-  onOpenOrganizer,
-  loading = false,
-  onJoinWithToken,
-  onEditClub,
-  onDeleteClub
-}) => {
+export default function ClubMembers({ lang, club, userProfile, isOwner, onBack }: Props) {
   const isRTL = lang === 'ar';
-  const [showJoinModal, setShowJoinModal] = useState(false);
-  const [inviteInput, setInviteInput] = useState('');
-  const [joinError, setJoinError] = useState('');
-  const [toDelete, setToDelete] = useState<ReadingClub | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const isOwnerOf = (c: ReadingClub) => c.myRole === 'owner' || c.ownerId === userProfile.id;
+  const isOwnerOrAdmin = isOwner || ['owner', 'full_admin', 'content_admin', 'member_admin', 'admin'].includes(club.myRole || '');
 
-  const getPrivacyIcon = (privacy: string) => {
-    switch (privacy) {
-      case 'private': return <Lock className="w-4 h-4" />;
-      case 'public': return <Globe className="w-4 h-4" />;
-      case 'personal': return <User className="w-4 h-4" />;
-      default: return <Lock className="w-4 h-4" />;
+  const [members, setMembers] = useState<ClubMember[]>([]);
+  const [requests, setRequests] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [actionMemberId, setActionMemberId] = useState<string | null>(null);
+  const [permTarget, setPermTarget] = useState<ClubMember | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    isOpen: boolean; title: string; message: string; onConfirm: () => void;
+  } | null>(null);
+
+  // Invite link state
+  const [inviteToken, setInviteToken] = useState<string | null>(null);
+  const [generatingInvite, setGeneratingInvite] = useState(false);
+  const [inviteCopied, setInviteCopied] = useState(false);
+  // Toast
+  const [toast, setToast] = useState('');
+
+  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(''), 2000); };
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const memRes = await clubMembersAPI.list(club._id);
+        setMembers(memRes.data || []);
+        if (isOwner) {
+          const reqRes = await clubInvitesAPI.getJoinRequests(club._id);
+          let pending: any[] = reqRes.data || [];
+          // الانضمام مباشر بالرابط: نُلغي شرط الموافقة في النادي، ونقبل أي طلبات معلّقة سابقة تلقائياً
+          if (club.joinApprovalRequired !== false) {
+            clubGroupsAPI.updateGroup(club._id, { joinApprovalRequired: false } as any).catch(() => {});
+          }
+          if (pending.length) {
+            for (const r of pending) {
+              try { await clubInvitesAPI.handleJoinRequest(club._id, r._id, 'approve'); } catch {}
+            }
+            pending = [];
+            const again = await clubMembersAPI.list(club._id);
+            setMembers(again.data || []);
+          }
+          setRequests(pending);
+        }
+      } catch (err) { console.error(err); }
+      finally { setIsLoading(false); }
+    };
+    load();
+  }, [club._id, isOwner]);
+
+  // ═══════════════════════════════════════════════════
+  // INVITE LINK — persistent from club creation
+  // ═══════════════════════════════════════════════════
+  useEffect(() => {
+    // Auto-load existing invite code from club data
+    if (!inviteToken) {
+      const known = clubInviteCode.get(club._id, club);
+      if (known) setInviteToken(known);
     }
+  }, [club.inviteCode]);
+
+  const handleGenerateInvite = async () => {
+    if (inviteToken) return;
+    setGeneratingInvite(true);
+    try {
+      // رمز موحَّد لنفس النادي (نفس رمز إنشاء المنافسة)
+      const token = await clubInviteCode.ensure(club._id, club);
+      if (token) {
+        setInviteToken(token);
+      } else {
+        showToast(isRTL ? 'فشل إنشاء الرابط' : 'Failed to generate link');
+      }
+    } catch (err) { console.error(err); showToast(isRTL ? 'خطأ في الاتصال' : 'Network error'); }
+    finally { setGeneratingInvite(false); }
+  };
+
+  const copyInviteLink = () => {
+    const token = inviteToken || club.inviteCode;
+    if (!token) return;
+    const webUrl = `${window.location.origin}/join/${token}`;
+    navigator.clipboard.writeText(webUrl).then(() => {
+      setInviteCopied(true);
+      setTimeout(() => setInviteCopied(false), 2000);
+      showToast(isRTL ? 'تم نسخ الرابط' : 'Link copied');
+    }).catch(() => {
+      navigator.clipboard.writeText(`mihrab://club/invite/${token}`);
+      setInviteCopied(true);
+      setTimeout(() => setInviteCopied(false), 2000);
+    });
+  };
+
+  const shareInviteLink = () => {
+    const token = inviteToken || club.inviteCode;
+    if (!token) return;
+    const webUrl = `${window.location.origin}/join/${token}`;
+    const text = isRTL ? `انضم لنادي "${club.name}" على تطبيق محراب!` : `Join "${club.name}" on Mihrab!`;
+    if (navigator.share) {
+      // الرابطان معاً: https (يُفتح بالضغط) وmihrab:// (يفتح التطبيق مباشرة عند تعريفه في أندرويد)
+      navigator.share({ title: club.name, text: `${text}\n${webUrl}\nmihrab://club/invite/${token}` }).catch(() => {});
+    } else {
+      copyInviteLink();
+    }
+  };
+
+  // ═══════════════════════════════════════════════════
+  // MEMBER ACTIONS
+  // ═══════════════════════════════════════════════════
+  const handleApprove = async (requestId: string) => {
+    try {
+      await clubInvitesAPI.handleJoinRequest(club._id, requestId, 'approve');
+      setRequests(prev => prev.filter(r => r._id !== requestId));
+      const memRes = await clubMembersAPI.list(club._id);
+      setMembers(memRes.data || []);
+      showToast(isRTL ? 'تم قبول العضو' : 'Member approved');
+    } catch (err) { console.error(err); }
+  };
+
+  const handleReject = async (requestId: string) => {
+    try {
+      await clubInvitesAPI.handleJoinRequest(club._id, requestId, 'reject');
+      setRequests(prev => prev.filter(r => r._id !== requestId));
+      showToast(isRTL ? 'تم رفض الطلب' : 'Request rejected');
+    } catch (err) { console.error(err); }
+  };
+
+  const handlePromote = async (memberId: string) => {
+    try {
+      await clubMembersAPI.changeRole(club._id, memberId, 'admin');
+      setActionMemberId(null);
+      const memRes = await clubMembersAPI.list(club._id);
+      setMembers(memRes.data || []);
+      showToast(isRTL ? 'تمت الترقية' : 'Promoted');
+    } catch (err) { console.error(err); }
+  };
+
+  const handleDemote = async (memberId: string) => {
+    try {
+      await clubMembersAPI.changeRole(club._id, memberId, 'member');
+      setActionMemberId(null);
+      const memRes = await clubMembersAPI.list(club._id);
+      setMembers(memRes.data || []);
+      showToast(isRTL ? 'تم إنهاء الإشراف' : 'Moderator removed');
+    } catch (err) { console.error(err); }
+  };
+
+  const handleMute = async (memberId: string) => {
+    try {
+      await clubMembersAPI.muteMember(club._id, memberId, 3600);
+      setActionMemberId(null);
+      showToast(isRTL ? 'تم كتم العضو لمدة ساعة' : 'Muted for 1 hour');
+    } catch (err) { console.error(err); }
+  };
+
+  const handleRemove = (memberId: string) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: isRTL ? 'إزالة العضو' : 'Remove Member',
+      message: isRTL ? 'هل أنت متأكد من إزالة هذا العضو؟' : 'Are you sure you want to remove this member?',
+      onConfirm: async () => {
+        try {
+          await clubMembersAPI.removeMember(club._id, memberId);
+          setMembers(prev => prev.filter(m => getMemberId(m) !== memberId));
+          setConfirmDialog(null); setActionMemberId(null);
+          showToast(isRTL ? 'تم إزالة العضو' : 'Member removed');
+        } catch (err) { console.error(err); }
+      }
+    });
+  };
+
+  const handleBan = (memberId: string) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: isRTL ? 'حظر العضو' : 'Ban Member',
+      message: isRTL ? 'هل أنت متأكد من حظر هذا العضو؟' : 'Are you sure you want to ban this member?',
+      onConfirm: async () => {
+        try {
+          await clubMembersAPI.banMember(club._id, memberId);
+          setMembers(prev => prev.filter(m => getMemberId(m) !== memberId));
+          setConfirmDialog(null); setActionMemberId(null);
+          showToast(isRTL ? 'تم حظر العضو' : 'Member banned');
+        } catch (err) { console.error(err); }
+      }
+    });
   };
 
   const getRoleBadge = (role: string) => {
-    const roleColors: Record<string, string> = {
-      owner: 'bg-red-900/50 text-red-400 border-red-500/30',
-      full_admin: 'bg-yellow-900/50 text-yellow-400 border-yellow-500/30',
-      content_admin: 'bg-yellow-900/40 text-yellow-300 border-yellow-500/20',
-      member_admin: 'bg-amber-900/40 text-amber-300 border-amber-500/20',
-      discussion_mod: 'bg-orange-900/40 text-orange-300 border-orange-500/20',
-      admin: 'bg-yellow-900/50 text-yellow-400 border-yellow-500/30',
-      member: 'bg-gray-800 text-gray-300 border-gray-600',
-      readonly: 'bg-gray-800/50 text-gray-400 border-gray-700',
+    const map: Record<string, {ar: string, en: string, color: string}> = {
+      owner: {ar: 'مالك', en: 'OWNER', color: 'bg-red-600'},
+      full_admin: {ar: 'مشرف أول', en: 'ADMIN', color: 'bg-amber-600'},
+      content_admin: {ar: 'مشرف محتوى', en: 'CONTENT MOD', color: 'bg-amber-600/80'},
+      member_admin: {ar: 'مشرف أعضاء', en: 'MEMBER MOD', color: 'bg-amber-600/60'},
+      discussion_mod: {ar: 'مشرف نقاش', en: 'DISCUSSION MOD', color: 'bg-amber-600/40'},
+      admin: {ar: 'مشرف', en: 'ADMIN', color: 'bg-amber-600'},
+      member: {ar: 'عضو', en: 'MEMBER', color: 'bg-gray-600'},
+      readonly: {ar: 'قراءة فقط', en: 'READ ONLY', color: 'bg-gray-500'},
     };
-    const roleLabels: Record<string, string> = {
-      owner: lang === 'ar' ? 'مالك' : 'OWNER',
-      full_admin: lang === 'ar' ? 'مشرف أول' : 'ADMIN',
-      content_admin: lang === 'ar' ? 'مشرف محتوى' : 'CONTENT MOD',
-      member_admin: lang === 'ar' ? 'مشرف أعضاء' : 'MEMBER MOD',
-      discussion_mod: lang === 'ar' ? 'مشرف نقاش' : 'DISCUSSION MOD',
-      admin: lang === 'ar' ? 'مشرف' : 'ADMIN',
-      member: lang === 'ar' ? 'عضو' : 'MEMBER',
-      readonly: lang === 'ar' ? 'قراءة فقط' : 'READ ONLY',
-    };
-    const style = roleColors[role] || roleColors.member;
-    const label = roleLabels[role] || roleLabels.member;
-    
-    return (
-      <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded border ${style}`}>
-        {label}
-      </span>
-    );
-  };
-
-  /**
-   * Extract token from various invite link/code formats:
-   * - mihrab://club/invite/TOKEN
-   * - https://example.com/join/TOKEN
-   * - /join/TOKEN
-   * - Just the TOKEN itself
-   */
-  const extractToken = (input: string): string | null => {
-    const trimmed = input.trim();
-    if (!trimmed) return null;
-
-    // Try to extract from mihrab://club/invite/TOKEN
-    const mihrabMatch = trimmed.match(/mihrab:\/\/club\/invite\/([a-zA-Z0-9_-]+)/);
-    if (mihrabMatch) return mihrabMatch[1];
-
-    // Try to extract from https://...com/join/TOKEN
-    const urlMatch = trimmed.match(/\/join\/([a-zA-Z0-9_-]+)/);
-    if (urlMatch) return urlMatch[1];
-
-    // If it looks like a raw token (alphanumeric, dashes, underscores, 6+ chars)
-    if (/^[a-zA-Z0-9_-]{6,}$/.test(trimmed)) return trimmed;
-
-    return null;
-  };
-
-  const [qrReading, setQrReading] = useState(false);
-  React.useEffect(() => { if (showJoinModal) preloadQrReader().catch(() => {}); }, [showJoinModal]);
-  const handleQrFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const input = e.target;
-    const f = input.files?.[0];
-    if (!f) return;
-    setJoinError(''); setQrReading(true);
-    try {
-      const text = await decodeQrFromFile(f);
-      try { input.value = ''; } catch { /* noop */ }
-      if (!text) { setJoinError(isRTL ? 'لم يُعثر على QR في الصورة. جرّب صورة أوضح.' : 'No QR code found in the image. Try a clearer one.'); return; }
-      const tok = extractToken(text);
-      if (!tok) { setJoinError(isRTL ? 'هذا QR ليس دعوة إلى المحراب.' : 'This QR is not a Mihrab invite.'); return; }
-      setInviteInput(text);
-      onJoinWithToken?.(tok);
-      setShowJoinModal(false); setInviteInput(''); setJoinError('');
-    } catch {
-      setJoinError(isRTL ? 'تعذّرت قراءة الصورة' : 'Could not read the image');
-    } finally { setQrReading(false); }
-  };
-
-  const handleJoinSubmit = () => {
-    setJoinError('');
-    const token = extractToken(inviteInput);
-    if (!token) {
-      setJoinError(isRTL ? 'الرابط أو الرمز غير صالح. الصق رابط الدعوة أو رمز الانضمام.' : 'Invalid link or code. Paste the invite link or join code.');
-      return;
-    }
-    if (onJoinWithToken) {
-      onJoinWithToken(token);
-    }
-    setShowJoinModal(false);
-    setInviteInput('');
-    setJoinError('');
+    const r = map[role] || map.member;
+    return { label: lang === 'ar' ? r.ar : r.en, color: r.color };
   };
 
   return (
-    <div className="w-full h-full bg-[#000a00] text-white flex flex-col relative" dir={isRTL ? 'rtl' : 'ltr'}>
-      <div className="p-4 flex items-center justify-between border-b border-white/5">
-        <div>
-          <h1 className="text-xl font-black uppercase tracking-widest text-red-500">
-            {lang === 'ar' ? 'أندية القراءة' : 'Reading Clubs'}
-          </h1>
-          <p className="text-xs text-gray-400 uppercase tracking-wider mt-1">
-            {userProfile.nickname} • {lang === 'ar' ? 'الملف الشخصي' : 'Profile'}
-          </p>
-        </div>
-        {onOpenOrganizer && (
-          <button onClick={onOpenOrganizer} className="p-2 rounded-full hover:bg-white/5 text-amber-400" aria-label={lang === 'ar' ? 'لوحة المنظّم' : 'Organizer'}>
-            <Trophy className="w-5 h-5" />
-          </button>
-        )}
-        {onRefresh && (
-          <button 
-            onClick={onRefresh}
-            disabled={loading}
-            className="p-2 rounded-full hover:bg-white/5 transition-colors text-gray-400 hover:text-white disabled:opacity-50"
-          >
-            <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-        )}
+    <div className="flex flex-col h-full bg-[#000a00] text-white" dir={isRTL ? 'rtl' : 'ltr'}>
+      {/* Header */}
+      <div className="flex items-center justify-between p-4 border-b border-red-900/30">
+        <button onClick={onBack} className="text-red-600 p-2 hover:bg-red-900/20 rounded-full">
+          {isRTL ? <ArrowRight size={24} /> : <ArrowLeft size={24} />}
+        </button>
+        <h1 className="font-black tracking-normal text-sm">{isRTL ? 'الأعضاء' : 'Members'}</h1>
+        <div className="w-10"></div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 pb-24">
-        {loading && clubs.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-40 space-y-4 text-gray-500">
-            <RefreshCw className="w-8 h-8 animate-spin text-red-900" />
-            <span className="font-bold uppercase tracking-widest text-sm">
-              {lang === 'ar' ? 'جاري التحميل...' : 'LOADING...'}
-            </span>
+      <div className="flex-1 overflow-y-auto p-4 space-y-6">
+
+        {/* ═══ INVITE LINK SECTION — Owner/Admin ═══ */}
+        {isOwnerOrAdmin && club.privacy !== 'personal' && (
+          <div className="bg-red-900/10 border border-red-900/30 rounded-xl p-4">
+            <div className="text-xs text-red-500 font-black tracking-normal mb-3 flex items-center gap-2">
+              <Link2 size={14} />
+              {isRTL ? 'رابط الدعوة' : 'INVITE LINK'}
+            </div>
+
+            {!inviteToken ? (
+              <button
+                onClick={handleGenerateInvite}
+                disabled={generatingInvite}
+                className="w-full flex items-center justify-center gap-2 py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl font-black tracking-normal text-xs transition-colors disabled:opacity-50"
+              >
+                {generatingInvite ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <>
+                    <Share2 size={16} />
+                    <span>{isRTL ? 'إنشاء رابط دعوة' : 'Generate Invite Link'}</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <div className="space-y-3">
+                {/* Link display */}
+                <div className="bg-black/50 rounded-lg p-3 border border-white/5">
+                  <span className="text-xs font-mono text-gray-300 break-all block">
+                    {window.location.origin}/join/{inviteToken}
+                  </span>
+                  <span className="text-[10px] font-mono text-gray-500 break-all block mt-1">
+                    mihrab://club/invite/{inviteToken}
+                  </span>
+                </div>
+
+                {/* Action buttons */}
+                <div className="flex gap-2">
+                  <button
+                    onClick={copyInviteLink}
+                    className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-gray-800 hover:bg-gray-700 rounded-xl text-xs font-black tracking-normal transition-colors"
+                  >
+                    {inviteCopied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
+                    {isRTL ? 'نسخ' : 'Copy'}
+                  </button>
+                  <button
+                    onClick={shareInviteLink}
+                    className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-red-600 hover:bg-red-700 rounded-xl text-xs font-black tracking-normal transition-colors"
+                  >
+                    <Share2 size={14} />
+                    {isRTL ? 'مشاركة' : 'Share'}
+                  </button>
+                </div>
+                <InviteQrButton
+                  isRTL={isRTL}
+                  kind="club"
+                  getLink={async () => { const t = inviteToken || club.inviteCode; return t ? clubInviteCode.link(t) : null; }}
+                  title={club.name}
+                  subtitle={isRTL ? 'دعوة إلى النادي' : 'Club invitation'}
+                />
+              </div>
+            )}
           </div>
-        ) : clubs.length === 0 ? (
-          /* ══════════════════════════════════════════════════ */
-          /* Empty State — Two Buttons: Create OR Join        */
-          /* ══════════════════════════════════════════════════ */
-          <div className="flex flex-col items-center justify-center text-center p-8 mt-10 border border-white/10 rounded-xl bg-black/30">
-            <Users className="w-12 h-12 text-gray-600 mb-4" />
-            <h3 className="text-lg font-bold mb-2">
-              {lang === 'ar' ? 'لا توجد أندية' : 'No Clubs Yet'}
-            </h3>
-            <p className="text-gray-400 text-sm mb-6 max-w-xs">
-              {lang === 'ar' 
-                ? 'أنشئ نادي القراءة الخاص بك أو انضم إلى نادٍ موجود من خلال رابط دعوة.' 
-                : 'Create your own reading club or join an existing one via invite link.'}
-            </p>
-            <div className="flex flex-col gap-3 w-full max-w-xs">
-              <button
-                onClick={onCreateClub}
-                className="w-full px-6 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg font-black uppercase tracking-widest transition-colors flex items-center justify-center gap-2"
-              >
-                <Plus className="w-5 h-5" />
-                <span>{lang === 'ar' ? 'إنشاء نادي' : 'CREATE CLUB'}</span>
-              </button>
-              <button
-                onClick={() => setShowJoinModal(true)}
-                className="w-full px-6 py-3 bg-white/5 hover:bg-white/10 text-white border border-white/10 hover:border-red-500/50 rounded-lg font-black uppercase tracking-widest transition-colors flex items-center justify-center gap-2"
-              >
-                <UserPlus className="w-5 h-5 text-red-400" />
-                <span>{lang === 'ar' ? 'الانضمام إلى نادي' : 'JOIN A CLUB'}</span>
-              </button>
-              {onOpenOrganizer && (
-                <button
-                  onClick={onOpenOrganizer}
-                  className="w-full px-6 py-3 bg-amber-900/20 hover:bg-amber-900/30 text-amber-300 border border-amber-500/25 rounded-lg font-black uppercase tracking-widest transition-colors flex items-center justify-center gap-2"
-                >
-                  <Trophy className="w-5 h-5" />
-                  <span>{lang === 'ar' ? 'لوحة المنظّم' : 'ORGANIZER PANEL'}</span>
-                </button>
-              )}
+        )}
+
+        {/* ═══ JOIN REQUESTS ═══ */}
+        {isOwner && requests.length > 0 && (
+          <div>
+            <h2 className="text-xs font-black tracking-normal text-red-500 mb-3">
+              {isRTL ? 'طلبات الانضمام' : 'Join Requests'} ({requests.length})
+            </h2>
+            <div className="space-y-2">
+              {requests.map(req => (
+                <div key={req._id} className="bg-gray-900 border border-gray-800 rounded-xl p-3 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-gray-800 flex items-center justify-center text-xl">
+                      {AVATARS[req.userId?.avatarIndex] || '📖'}
+                    </div>
+                    <span className="text-sm font-bold">{req.userId?.nickname}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <button onClick={() => handleApprove(req._id)} className="p-2 bg-green-600 rounded-lg text-white"><Check size={16} /></button>
+                    <button onClick={() => handleReject(req._id)} className="p-2 bg-red-600 rounded-lg text-white"><X size={16} /></button>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
-        ) : (
-          <div className="grid gap-4">
-            <AnimatePresence>
-              {clubs.map((club, index) => (
-                <MotionDiv
-                  key={club._id}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.05 }}
-                  onClick={() => onSelectClub(club)}
-                  className="bg-black/40 border border-white/10 hover:border-red-500/50 rounded-xl p-4 cursor-pointer transition-all hover:bg-white/5 relative overflow-hidden group"
-                >
-                  <div className={`absolute top-0 ${isRTL ? 'right-0 w-1' : 'left-0 w-1'} h-full bg-red-600 opacity-0 group-hover:opacity-100 transition-opacity`} />
-                  
-                  <div className="flex justify-between items-start mb-2">
-                    <h3 className="font-bold text-lg text-white group-hover:text-red-400 transition-colors">
-                      {club.name}
-                    </h3>
-                    <div className="flex items-center gap-2">
-                      {isOwnerOf(club) && onEditClub && (
-                        <button
-                          onClick={(e) => { e.stopPropagation(); onEditClub(club); }}
-                          aria-label={isRTL ? 'تعديل النادي' : 'Edit club'}
-                          className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 text-white/60 flex items-center justify-center active:bg-white/10"
-                        ><Pencil size={14} /></button>
-                      )}
-                      {isOwnerOf(club) && onDeleteClub && (
-                        <button
-                          onClick={(e) => { e.stopPropagation(); setToDelete(club); }}
-                          aria-label={isRTL ? 'حذف النادي' : 'Delete club'}
-                          className="w-8 h-8 rounded-lg bg-red-600/10 border border-red-600/25 text-red-500 flex items-center justify-center active:bg-red-600 active:text-white"
-                        ><Trash2 size={14} /></button>
-                      )}
-                      {getRoleBadge(club.myRole || 'member')}
-                      <span className="text-gray-500" title={club.privacy}>
-                        {getPrivacyIcon(club.privacy || 'private')}
-                      </span>
+        )}
+
+        {/* ═══ MEMBERS LIST ═══ */}
+        <div>
+          <h2 className="text-xs font-black tracking-normal text-red-500 mb-3">
+            {isRTL ? 'قائمة الأعضاء' : 'Members List'} ({members.length})
+          </h2>
+          {isLoading ? (
+            <div className="flex justify-center p-8"><Loader2 className="animate-spin text-red-600" size={32} /></div>
+          ) : (
+            <div className="space-y-2">
+              {members.map(member => {
+                const memberId = getMemberId(member);
+                const roleBadge = getRoleBadge(member.role);
+
+                return (
+                  <MotionDiv key={member._id} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                    className="bg-gray-900 border border-gray-800 rounded-xl p-3 flex items-center justify-between relative">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-gray-800 flex items-center justify-center text-xl">
+                        {AVATARS[getMemberAvatar(member)] || '📖'}
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold">{getMemberNickname(member)}</div>
+                        <div className={`text-[9px] font-black tracking-normal border border-transparent rounded px-1 inline-block mt-1 ${roleBadge.color}`}>
+                          {roleBadge.label}
+                        </div>
+                        {isOwnerOrAdmin && (
+                          <div className="text-[10px] font-normal text-gray-500 normal-case tracking-normal mt-1">
+                            {member.joinedAt ? `${isRTL ? 'انضمّ' : 'Joined'} ${new Date(member.joinedAt).toLocaleDateString(isRTL ? 'ar' : 'en')}` : ''}
+                            {member.permissions && member.role !== 'member' && member.role !== 'owner' && member.role !== 'readonly'
+                              ? ` · ${isRTL ? 'صلاحيات' : 'perms'} ${Object.values(member.permissions).filter(Boolean).length}/19` : ''}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                  
-                  {club.description && (
-                    <p className="text-sm text-gray-400 mb-4 line-clamp-2">
-                      {club.description}
-                    </p>
-                  )}
-                  
-                  <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wider text-gray-500">
-                    <div className="flex items-center gap-1">
-                      <Users className="w-4 h-4" />
-                      <span>{club.memberCount || 1} {lang === 'ar' ? 'أعضاء' : 'MEMBERS'}</span>
-                    </div>
-                    {club.currentBookTitle && (
-                      <div className="flex items-center gap-1 max-w-[50%]">
-                        <BookOpen className="w-4 h-4 shrink-0" />
-                        <span className="truncate">{club.currentBookTitle}</span>
+                    {isOwner && memberId !== userProfile.id && memberId !== (userProfile.serverUserId || '') && (
+                      <div className="relative">
+                        <button
+                          onClick={() => setActionMemberId(actionMemberId === memberId ? null : memberId)}
+                          className="text-gray-500 hover:text-white p-1"
+                        >
+                          <MoreVertical size={20} />
+                        </button>
+
+                        {actionMemberId === memberId && (
+                          <>
+                            <div className="fixed inset-0 z-[100]" onClick={() => setActionMemberId(null)} />
+                            <div className={`absolute ${isRTL ? 'left-0' : 'right-0'} mt-2 w-48 bg-gray-800 border border-gray-700 rounded-xl shadow-lg z-[101] overflow-hidden`}>
+                              {['full_admin', 'content_admin', 'member_admin', 'discussion_mod', 'admin'].includes(member.role) ? (
+                                <>
+                                <button onClick={() => { setActionMemberId(null); setPermTarget(member); }}
+                                  className={`w-full ${isRTL ? 'text-right' : 'text-left'} px-4 py-2 hover:bg-gray-700 text-sm`}>
+                                  {isRTL ? 'تعديل الصلاحيات' : 'Edit permissions'}
+                                </button>
+                                <button onClick={() => handleDemote(memberId)}
+                                  className={`w-full ${isRTL ? 'text-right' : 'text-left'} px-4 py-2 hover:bg-gray-700 text-sm text-amber-400`}>
+                                  {isRTL ? 'إنهاء الإشراف' : 'Remove as Admin'}
+                                </button>
+                                </>
+                              ) : (
+                                <button onClick={() => { setActionMemberId(null); setPermTarget(member); }}
+                                  className={`w-full ${isRTL ? 'text-right' : 'text-left'} px-4 py-2 hover:bg-gray-700 text-sm`}>
+                                  {isRTL ? 'ترقية لمدير' : 'Promote to Admin'}
+                                </button>
+                              )}
+                              <button onClick={() => handleMute(memberId)}
+                                className={`w-full ${isRTL ? 'text-right' : 'text-left'} px-4 py-2 hover:bg-gray-700 text-sm`}>
+                                {isRTL ? 'كتم (ساعة)' : 'Mute (1h)'}
+                              </button>
+                              <button onClick={() => handleRemove(memberId)}
+                                className={`w-full ${isRTL ? 'text-right' : 'text-left'} px-4 py-2 hover:bg-gray-700 text-sm text-red-500`}>
+                                {isRTL ? 'إزالة' : 'Remove'}
+                              </button>
+                              <button onClick={() => handleBan(memberId)}
+                                className={`w-full ${isRTL ? 'text-right' : 'text-left'} px-4 py-2 hover:bg-gray-700 text-sm text-red-500`}>
+                                {isRTL ? 'حظر' : 'Ban'}
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </div>
                     )}
-                  </div>
-                </MotionDiv>
-              ))}
-            </AnimatePresence>
-          </div>
-        )}
+                  </MotionDiv>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
 
-      {toDelete && (
-        <ConfirmDialog
-          lang={lang}
-          kind="delete"
-          title={isRTL ? 'حذف النادي؟' : 'Delete Club?'}
-          operationLabel={isRTL ? `حذف "${toDelete.name}" نهائياً` : `Permanently delete "${toDelete.name}"`}
-          consequencesLabel={isRTL ? 'سيتم حذف جميع الرسائل والاقتباسات والمراحل' : 'All messages, quotes, and stages will be deleted'}
-          permanenceLabel={isRTL ? 'لا يمكن التراجع عن هذا الإجراء' : 'This cannot be undone'}
-          confirmPhrase={isRTL ? 'احذف' : 'delete'}
-          loading={deleting}
-          onCancel={() => setToDelete(null)}
-          onConfirm={async () => {
-            setDeleting(true);
-            try { if (onDeleteClub) await onDeleteClub(toDelete); } finally { setDeleting(false); setToDelete(null); }
+      {permTarget && (
+        <AdminPermissionsDialog
+          memberName={getMemberNickname(permTarget)}
+          initialRole={permTarget.role}
+          initialPerms={permTarget.permissions}
+          onClose={() => setPermTarget(null)}
+          onSave={async (role, perms) => {
+            const id = getMemberId(permTarget);
+            const wasAdmin = ['full_admin', 'content_admin', 'member_admin', 'discussion_mod', 'admin'].includes(permTarget.role);
+            const r1: any = await clubMembersAPI.changeRole(club._id, id, role, perms);
+            if (r1 && r1.ok === false) throw new Error(r1.error || 'تعذّر تغيير الرتبة');
+            // بعض السيرفرات تتجاهل الصلاحيات في تغيير الرتبة: نعيد تثبيتها صراحةً
+            try { await clubMembersAPI.updatePermissions(club._id, id, perms); } catch {}
+            const memRes = await clubMembersAPI.list(club._id);
+            setMembers(memRes.data || []);
+            setPermTarget(null);
+            showToast(wasAdmin ? (isRTL ? 'حُدّثت الصلاحيات' : 'Permissions updated') : (isRTL ? 'تمت الترقية' : 'Promoted'));
           }}
         />
       )}
 
-      {/* ══════════════════════════════════════════════════ */}
-      {/* Floating Action Buttons — Create + Join           */}
-      {/* ══════════════════════════════════════════════════ */}
-      {clubs.length > 0 && (
-        <div className={`absolute bottom-6 ${isRTL ? 'left-6' : 'right-6'} flex flex-col gap-3`}>
-          {/* Join Club FAB */}
-          <button
-            onClick={() => setShowJoinModal(true)}
-            className="w-14 h-14 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-full flex items-center justify-center shadow-lg transition-transform hover:scale-105 active:scale-95"
-            title={isRTL ? 'الانضمام إلى نادي' : 'Join a Club'}
-          >
-            <UserPlus className="w-6 h-6 text-red-400" />
-          </button>
-          {/* Create Club FAB */}
-          <button
-            onClick={onCreateClub}
-            className="w-14 h-14 bg-red-600 hover:bg-red-500 text-white rounded-full flex items-center justify-center shadow-lg shadow-red-900/50 transition-transform hover:scale-105 active:scale-95"
-            title={isRTL ? 'إنشاء نادي' : 'Create Club'}
-          >
-            <Plus className="w-6 h-6" />
-          </button>
-        </div>
+      {/* Confirm Dialog */}
+      {confirmDialog && (
+        <ConfirmDialog
+          lang={lang}
+          kind="warning"
+          title={confirmDialog.title}
+          operationLabel={confirmDialog.message}
+          consequencesLabel=""
+          permanenceLabel=""
+          onCancel={() => setConfirmDialog(null)}
+          onConfirm={confirmDialog.onConfirm}
+        />
       )}
 
-      {/* ══════════════════════════════════════════════════ */}
-      {/* Join Modal — paste invite link or code             */}
-      {/* ══════════════════════════════════════════════════ */}
-      {showJoinModal && (
-        <div className="fixed inset-0 z-[11000] flex items-center justify-center p-6 bg-black/90 backdrop-blur-xl">
-          <MotionDiv
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            className="bg-[#0b140b] border border-white/10 rounded-3xl p-6 w-full max-w-md"
-          >
-            {/* Modal Header */}
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-lg font-black uppercase tracking-widest text-red-500 flex items-center gap-2">
-                <UserPlus className="w-5 h-5" />
-                {isRTL ? 'الانضمام إلى نادي' : 'Join a Club'}
-              </h2>
-              <button onClick={() => { setShowJoinModal(false); setInviteInput(''); setJoinError(''); }} className="text-gray-500 hover:text-white">
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* Instructions */}
-            <p className="text-sm text-gray-400 mb-4">
-              {isRTL 
-                ? 'الصق رابط الدعوة أو رمز الانضمام الذي أرسله لك صاحب النادي.' 
-                : 'Paste the invite link or join code sent to you by the club owner.'}
-            </p>
-
-            {/* Input */}
-            <div className="relative mb-4">
-              <div className="absolute top-1/2 -translate-y-1/2 start-3 text-gray-500">
-                <Link2 size={18} />
-              </div>
-              <input
-                type="text"
-                value={inviteInput}
-                onChange={(e) => { setInviteInput(e.target.value); setJoinError(''); }}
-                onKeyDown={(e) => { if (e.key === 'Enter') handleJoinSubmit(); }}
-                className="w-full bg-black/50 border border-white/10 rounded-xl py-4 text-white text-sm focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 transition-all placeholder:text-gray-600"
-                style={{ paddingInlineStart: '2.5rem', paddingInlineEnd: '1rem' }}
-                placeholder={isRTL ? 'الصق الرابط أو الرمز هنا...' : 'Paste link or code here...'}
-                autoFocus
-                dir="ltr"
-              />
-            </div>
-
-            <label className={`mb-4 w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-black cursor-pointer active:scale-95 transition-all ${qrReading ? 'opacity-50 pointer-events-none' : ''}`}>
-              {qrReading ? <Loader2 size={14} className="animate-spin" /> : <QrCode size={14} />}
-              {isRTL ? 'أو ارفع صورة QR من المعرض' : 'Or upload a QR image from gallery'}
-              <input type="file" accept="image/*" className="hidden" onChange={handleQrFile} />
-            </label>
-
-            {/* Error */}
-            {joinError && (
-              <div className="bg-red-900/20 border border-red-600/50 rounded-xl p-3 mb-4 flex items-center gap-2">
-                <AlertCircle className="text-red-500 shrink-0" size={16} />
-                <p className="text-red-200 text-xs">{joinError}</p>
-              </div>
-            )}
-
-            {/* Examples hint */}
-            <div className="bg-black/30 border border-white/5 rounded-xl p-3 mb-6">
-              <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2">
-                {isRTL ? 'أمثلة مقبولة:' : 'ACCEPTED FORMATS:'}
-              </p>
-              <div className="space-y-1 text-[10px] text-gray-600 font-mono" dir="ltr">
-                <p>mihrab://club/invite/abc123</p>
-                <p>https://example.com/join/abc123</p>
-                <p>abc123</p>
-              </div>
-            </div>
-
-            {/* Buttons */}
-            <div className="flex gap-3">
-              <button
-                onClick={() => { setShowJoinModal(false); setInviteInput(''); setJoinError(''); }}
-                className="flex-1 py-3 bg-white/5 text-gray-400 rounded-xl font-black uppercase text-xs"
-              >
-                {isRTL ? 'إلغاء' : 'Cancel'}
-              </button>
-              <button
-                onClick={handleJoinSubmit}
-                disabled={!inviteInput.trim()}
-                className="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl font-black uppercase text-xs flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
-              >
-                <UserPlus size={14} />
-                {isRTL ? 'انضمام' : 'JOIN'}
-              </button>
-            </div>
-          </MotionDiv>
+      {/* Toast */}
+      {toast && (
+        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs font-bold px-4 py-2 rounded-full flex items-center gap-2 shadow-lg z-30 animate-pulse">
+          <Check size={14} className="text-green-500" />
+          {toast}
         </div>
       )}
     </div>
   );
-};
-
-export default ClubList;
+}
