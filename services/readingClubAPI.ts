@@ -278,14 +278,15 @@ export const clubFilesAPI = {
   upload: (
     groupId: string,
     file: File,
-    onProgress?: (pct: number) => void
+    onProgress?: (pct: number) => void,
+    hash?: string
   ): Promise<{ ok: boolean; url?: string; error?: string }> =>
     new Promise((resolve) => {
       if (file.size > CLUB_FILE_MAX_BYTES) { resolve({ ok: false, error: 'FILE_TOO_LARGE' }); return; }
       const base = readingClubAuth.API_BASE;
       const token = readingClubAuth.getToken();
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', `${base}/groups/${groupId}/files`);
+      xhr.open('POST', `${base}/groups/${groupId}/files${hash ? `?hash=${encodeURIComponent(hash)}` : ''}`);
       if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
       xhr.timeout = 15 * 60 * 1000;
       xhr.upload.onprogress = (e) => {
@@ -309,4 +310,37 @@ export const clubFilesAPI = {
       fd.append('file', file, file.name);
       xhr.send(fd);
     }),
+
+  /** ملف مرفوع سابقاً بنفس البصمة في هذا النادي؟ (يوفّر الرفع والمساحة) */
+  byHash: async (groupId: string, hash: string): Promise<{ url: string; size: number } | null> => {
+    try {
+      const token = readingClubAuth.getToken();
+      const base = readingClubAuth.API_BASE;
+      const r = await fetch(`${base}/groups/${groupId}/files/by-hash/${encodeURIComponent(hash)}`, token ? { headers: { Authorization: `Bearer ${token}` } } : {});
+      if (!r.ok) return null;
+      const b: any = await r.json();
+      return b?.url ? { url: b.url.startsWith('/') ? base.replace(/\/api\/?$/, '') + b.url : b.url, size: b.size || 0 } : null;
+    } catch { return null; }
+  },
+
+  /** هل تتّسع حصّة النادي/الخادم لملف بهذا الحجم؟ (قبل رفع الملف الكبير) */
+  quota: async (groupId: string, size: number): Promise<{ ok: boolean; reason?: string }> => {
+    try {
+      const token = readingClubAuth.getToken();
+      const r = await fetch(`${readingClubAuth.API_BASE}/groups/${groupId}/files/quota?size=${size}`, token ? { headers: { Authorization: `Bearer ${token}` } } : {});
+      if (!r.ok) return { ok: true }; // خادم بلا هذا المسار: لا نمنع المحاولة
+      const b: any = await r.json();
+      return b?.ok === false ? { ok: false, reason: b.reason } : { ok: true };
+    } catch { return { ok: true }; }
+  },
+
+  /** حذف نسخة سحابية (عند حذف الكتاب من المنافسة) — بلا أثر إن فشل */
+  remove: async (fileUrl: string): Promise<void> => {
+    try {
+      const m = /\/groups\/([^/]+)\/files\/([^/?#]+)/.exec(fileUrl);
+      const token = readingClubAuth.getToken();
+      if (!m || !token) return;
+      await fetch(`${readingClubAuth.API_BASE}/groups/${m[1]}/files/${m[2]}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+    } catch { /* noop */ }
+  },
 };
