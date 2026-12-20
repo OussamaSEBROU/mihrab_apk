@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Trophy, Plus, Users, BookOpen, RefreshCw, Lock, Globe, User, UserPlus, Link2, Loader2, X, AlertCircle, Pencil, Trash2 } from 'lucide-react';
+import { Trophy, Plus, Users, BookOpen, RefreshCw, Lock, Globe, User, UserPlus, Link2, Loader2, X, AlertCircle, Pencil, Trash2, QrCode } from 'lucide-react';
+import { decodeQrFromFile, preloadQrReader } from '../../services/inviteQr';
 import ConfirmDialog from './shared/ConfirmDialog';
 import { ReadingClub, ClubUserProfile } from '../../types/readingClub';
 
-const MotionDiv = motion.div as any;
+// const MotionDiv = motion.div as any;
 
 interface ClubListProps {
   lang: 'ar' | 'en';
@@ -106,6 +107,27 @@ export const ClubList: React.FC<ClubListProps> = ({
     if (/^[a-zA-Z0-9_-]{6,}$/.test(trimmed)) return trimmed;
 
     return null;
+  };
+
+  const [qrReading, setQrReading] = useState(false);
+  React.useEffect(() => { if (showJoinModal) preloadQrReader().catch(() => {}); }, [showJoinModal]);
+  const handleQrFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const f = input.files?.[0];
+    if (!f) return;
+    setJoinError(''); setQrReading(true);
+    try {
+      const text = await decodeQrFromFile(f);
+      try { input.value = ''; } catch { /* noop */ }
+      if (!text) { setJoinError(isRTL ? 'لم يُعثر على QR في الصورة. جرّب صورة أوضح.' : 'No QR code found in the image. Try a clearer one.'); return; }
+      const tok = extractToken(text);
+      if (!tok) { setJoinError(isRTL ? 'هذا QR ليس دعوة إلى المحراب.' : 'This QR is not a Mihrab invite.'); return; }
+      setInviteInput(text);
+      onJoinWithToken?.(tok);
+      setShowJoinModal(false); setInviteInput(''); setJoinError('');
+    } catch {
+      setJoinError(isRTL ? 'تعذّرت قراءة الصورة' : 'Could not read the image');
+    } finally { setQrReading(false); }
   };
 
   const handleJoinSubmit = () => {
@@ -350,6 +372,12 @@ export const ClubList: React.FC<ClubListProps> = ({
                 dir="ltr"
               />
             </div>
+
+            <label className={`mb-4 w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-black cursor-pointer active:scale-95 transition-all ${qrReading ? 'opacity-50 pointer-events-none' : ''}`}>
+              {qrReading ? <Loader2 size={14} className="animate-spin" /> : <QrCode size={14} />}
+              {isRTL ? 'أو ارفع صورة QR من المعرض' : 'Or upload a QR image from gallery'}
+              <input type="file" accept="image/*" className="hidden" onChange={handleQrFile} />
+            </label>
 
             {/* Error */}
             {joinError && (
