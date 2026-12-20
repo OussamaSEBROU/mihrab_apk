@@ -1,7 +1,7 @@
 // زر تنزيل QR الدعوة + ملاحظة بسيطة بجانبه (يُستعمل عند إنشاء النادي/المنافسة وفي الصدارة)
 import React, { useState, useCallback } from 'react';
 import { QrCode, Loader2 } from 'lucide-react';
-import { saveAndShareQr } from '../services/inviteQr';
+import { saveAndShareQr, QrKind } from '../services/inviteQr';
 
 interface Props {
   isRTL: boolean;
@@ -9,9 +9,10 @@ interface Props {
   title: string;
   subtitle?: string;
   className?: string;
+  kind?: QrKind;
 }
 
-export const InviteQrButton: React.FC<Props> = ({ isRTL, getLink, title, subtitle, className }) => {
+export const InviteQrButton: React.FC<Props> = ({ isRTL, getLink, title, subtitle, className, kind }) => {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(false);
   const run = useCallback(async () => {
@@ -20,10 +21,10 @@ export const InviteQrButton: React.FC<Props> = ({ isRTL, getLink, title, subtitl
     try {
       const link = await getLink();
       if (!link) { setErr(true); return; }
-      await saveAndShareQr(link, title, subtitle);
+      await saveAndShareQr(link, title, subtitle, kind);
     } catch { setErr(true); }
     finally { setBusy(false); }
-  }, [busy, getLink, title, subtitle]);
+  }, [busy, getLink, title, subtitle, kind]);
 
   return (
     <div className={`flex items-center gap-2 ${className || ''}`}>
