@@ -27,6 +27,7 @@ export const dismissOffer = (clubId: string, key: string) => {
 /** كتب منافسات في أنديتي ليست في مكتبتي ولم أنضم لها ولم أرفضها */
 export async function checkBookOffers(): Promise<BookOffer[]> {
   if (!readingClubAuth.isLoggedIn()) return [];
+  wakeServer();   // يُهيّأ الخادم قبل أن يضغط المستخدم «تحميل»
   const dismissed = new Set<string>(readJson(DISMISS_KEY, []));
   const joined = challengeService.getAll();
   const lib = storageService.getBooks();
@@ -47,7 +48,10 @@ export async function checkBookOffers(): Promise<BookOffer[]> {
 
 
 /** يوقظ الخادم (Render ينام عند الخمول) دون الاهتمام بالنتيجة */
-async function wakeServer(): Promise<void> {
+let _lastWake = 0;
+export async function wakeServer(): Promise<void> {
+  if (Date.now() - _lastWake < 4 * 60 * 1000) return;
+  _lastWake = Date.now();
   try {
     const c = new AbortController();
     const t = setTimeout(() => c.abort(), 15000);
@@ -56,20 +60,32 @@ async function wakeServer(): Promise<void> {
   } catch { /* noop */ }
 }
 
-interface UploadOutcome { ok: boolean; url?: string; error?: string; message?: string }
+interface UploadOutcome { ok: boolean; url?: string; error?: string; message?: string; fatal?: boolean }
 /** رفع مع إعادة محاولة بعد إيقاظ الخادم، وعند الفشل تشخيص السبب برفع ملف صغير جداً (الحجم؟ المسار؟ الوصول؟) */
-async function uploadSmart(clubId: string, file: File): Promise<UploadOutcome> {
-  let r = await clubFilesAPI.upload(clubId, file);
-  if (!r.ok && (r.error === 'NETWORK' || r.error === 'TIMEOUT')) { await wakeServer(); r = await clubFilesAPI.upload(clubId, file); }
+async function uploadSmart(clubId: string, file: File, hash?: string): Promise<UploadOutcome> {
+  await wakeServer();
+  if (hash) { const ex = await clubFilesAPI.byHash(clubId, hash); if (ex) return { ok: true, url: ex.url }; }   // مرفوع سابقاً: نتخطّى الرفع
+  const q = await clubFilesAPI.quota(clubId, file.size);
+  if (!q.ok) {
+    const msg: Record<string, string> = {
+      CLUB_MAX_FILES: 'بلغ النادي الحدّ الأقصى لعدد النسخ السحابية: احذف كتاباً قديماً ثم أعد المحاولة',
+      CLUB_QUOTA: 'تجاوزت نسخ هذا النادي حصّتها من المساحة: احذف كتاباً قديماً ثم أعد المحاولة',
+      STORAGE_FULL: 'مساحة السحابة ممتلئة حالياً: سيختار المنضمون ملف الكتاب من أجهزتهم',
+      FILE_TOO_LARGE: 'حجم الكتاب أكبر من 100 ميغابايت',
+    };
+    return { ok: false, error: q.reason, message: msg[q.reason || ''] || 'لا تتّسع السحابة لهذا الملف', fatal: q.reason === 'STORAGE_FULL' };
+  }
+  let r = await clubFilesAPI.upload(clubId, file, undefined, hash);
+  if (!r.ok && (r.error === 'NETWORK' || r.error === 'TIMEOUT')) { await wakeServer(); r = await clubFilesAPI.upload(clubId, file, undefined, hash); }
   if (r.ok && r.url) return r;
   const mb = Math.max(1, Math.round(file.size / 1048576));
-  if (r.error === 'NOT_SUPPORTED') return { ...r, message: 'الخادم لا يدعم رفع الملفات (المسار /groups/:id/files غير موجود)' };
+  if (r.error === 'NOT_SUPPORTED') return { ...r, fatal: true, message: 'الخادم لا يدعم رفع الملفات (المسار /groups/:id/files غير موجود)' };
   if (r.error === 'NETWORK' || r.error === 'TIMEOUT') {
     const probe = new File(['%PDF-1.4\n%%EOF\n'], 'probe.pdf', { type: 'application/pdf' });
     const p = await clubFilesAPI.upload(clubId, probe);
     if (p.ok) return { ...r, message: `الخادم يقبل الرفع لكنه يقطع الملف الكبير (${mb} ميغابايت): حدّ الحجم في الخادم أو الاستضافة` };
-    if (p.error === 'NOT_SUPPORTED') return { ...r, message: 'الخادم لا يدعم رفع الملفات (المسار غير موجود)' };
-    if (p.error === 'NETWORK' || p.error === 'TIMEOUT') return { ...r, message: 'مسار رفع الملفات غير جاهز في الخادم: حتى الملف الصغير يُقطع (المسار غير موجود أو بلا CORS). التفاصيل: docs/server/clubFiles.route.js' };
+    if (p.error === 'NOT_SUPPORTED') return { ...r, fatal: true, message: 'الخادم لا يدعم رفع الملفات (المسار غير موجود)' };
+    if (p.error === 'NETWORK' || p.error === 'TIMEOUT') return { ...r, fatal: true, message: 'مسار رفع الملفات غير جاهز في الخادم: حتى الملف الصغير يُقطع (المسار غير موجود أو بلا CORS). التفاصيل: docs/server/clubFiles.route.js' };
     return { ...r, message: `الخادم يرفض الرفع: ${p.error}` };
   }
   if (r.error === 'FILE_TOO_LARGE') return { ...r, message: 'حجم الكتاب أكبر من 100 ميغابايت' };
@@ -100,7 +116,7 @@ export async function syncBookFiles(): Promise<void> {
         if (!buf || buf.byteLength === 0 || buf.byteLength > CLUB_FILE_MAX_BYTES) continue;
         tries[id] = Date.now(); writeJson(TRY_KEY, tries);
         const file = new File([buf], `${(e.title || 'book').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.pdf`, { type: 'application/pdf' });
-        const r = await uploadSmart(club._id, file);
+        const r = await uploadSmart(club._id, file, book.contentHash);
         if (!r.ok || !r.url) {
           if (r.error === 'NOT_SUPPORTED') {
             writeJson(UNSUPPORTED_KEY, Date.now());
@@ -108,6 +124,8 @@ export async function syncBookFiles(): Promise<void> {
             return;
           }
           pushNotice({ kind: 'accepted', title: 'تعذّر رفع نسخة الكتاب للسحابة', sub: r.message || r.error || '' });
+          // خلل في الخادم نفسه (لا في هذا الكتاب): نتوقف 6 ساعات بدل تكرار المحاولات والإشعارات لكل كتاب
+          if (r.fatal) { writeJson(UNSUPPORTED_KEY, Date.now()); return; }
           continue;
         }
         pushNotice({ kind: 'accepted', title: 'رُفعت نسخة الكتاب لسحابة النادي', sub: e.title });
@@ -121,23 +139,37 @@ export async function syncBookFiles(): Promise<void> {
 /** تحميل نسخة الكتاب من السحابة مع نسبة التقدّم */
 export async function downloadClubBookFile(url: string, onProgress?: (pct: number) => void): Promise<ArrayBuffer> {
   const token = readingClubAuth.getToken();
-  const go = async (auth: boolean) => {
-    const r = await fetch(url, auth && token ? { headers: { Authorization: `Bearer ${token}` } } : {});
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return r;
-  };
-  let res: Response;
-  try { res = await go(true); } catch { res = await go(false); }
-  const total = Number(res.headers.get('content-length')) || 0;
-  if (!res.body || !total) { const b = await res.arrayBuffer(); onProgress?.(100); return b; }
-  const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
-  let got = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) { chunks.push(value); got += value.length; onProgress?.(Math.min(99, Math.round((got / total) * 100))); }
+  let got = 0, total = 0, useAuth = true, lastErr: any = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const headers: Record<string, string> = {};
+      if (useAuth && token) headers.Authorization = `Bearer ${token}`;
+      if (got > 0) headers.Range = `bytes=${got}-`;     // استئناف من حيث انقطع
+      const r = await fetch(url, { headers });
+      if (!r.ok && !(r.status === 206 && got > 0)) {
+        if (useAuth && attempt === 0 && got === 0) { useAuth = false; continue; }
+        throw new Error(`HTTP ${r.status}`);
+      }
+      if (got > 0 && r.status === 200) { chunks.length = 0; got = 0; }   // الخادم تجاهل Range: نبدأ من جديد
+      const len = Number(r.headers.get('content-length')) || 0;
+      if (!total && len) total = got + len;
+      if (!r.body || !total) { const b = await r.arrayBuffer(); onProgress?.(100); return b; }
+      const reader = r.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) { chunks.push(value); got += value.length; onProgress?.(Math.min(99, Math.round((got / total) * 100))); }
+      }
+      if (got >= total) break;
+      lastErr = new Error('INCOMPLETE');
+    } catch (e) {
+      lastErr = e;
+      await new Promise(res => setTimeout(res, 1200 * (attempt + 1)));
+      if (attempt === 0) wakeServer();
+    }
   }
+  if (!total || got < total) throw lastErr || new Error('DOWNLOAD_FAILED');
   const out = new Uint8Array(got);
   let off = 0;
   for (const c of chunks) { out.set(c, off); off += c.length; }
@@ -153,7 +185,7 @@ export async function forceUploadBook(clubId: string, entry: ClubBookEntry): Pro
   if (!buf || !buf.byteLength) return { ok: false, error: 'تعذّرت قراءة ملف الكتاب من جهازك' };
   if (buf.byteLength > CLUB_FILE_MAX_BYTES) return { ok: false, error: 'حجم الكتاب أكبر من 100 ميغابايت' };
   const file = new File([buf], `${(entry.title || 'book').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.pdf`, { type: 'application/pdf' });
-  const r = await uploadSmart(clubId, file);
+  const r = await uploadSmart(clubId, file, lib.contentHash);
   if (!r.ok || !r.url) return { ok: false, error: r.message || r.error };
   await challengeService.setClubBookFile(clubId, entry.key, { fileUrl: r.url, fileSize: buf.byteLength, hash: lib.contentHash });
   return { ok: true };
