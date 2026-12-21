@@ -8,6 +8,8 @@ import { syncBridge } from '../services/syncBridge';
 import { challengeService } from '../services/challengeService';
 import ChallengeLeaderboard from './ChallengeLeaderboard';
 import WisdomIndex from './WisdomIndex';
+import PageTranslateOverlay, { type OverlayState } from './PageTranslateOverlay';
+import { AI_STATE_EVENT, getAiState, refreshAiStatus, translatePage, peekTranslation, aiTipSeen, markAiTipSeen, type AiState } from '../services/aiTranslate';
 import AnnotationEditor, { type AnnotationPatch } from './AnnotationEditor';
 import { 
   ChevronLeft, ChevronRight, Maximize2, Highlighter, 
@@ -18,7 +20,7 @@ import {
   FileAudio, Users, Send, MessageCircle, Share2, Zap,
   Mic, MicOff, Hand, Ghost, BookOpen,
   PhoneOff, Video, VideoOff, MoreVertical, Monitor, ArrowLeft,
-  Underline, Trophy
+  Underline, Trophy, Languages
 } from 'lucide-react';
 import { Socket } from 'socket.io-client';
 import Peer from 'simple-peer';
@@ -93,6 +95,12 @@ const TOOL_ICONS = {
 const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpdate, socket, roomId, roomData }) => {
   const [isZenMode, setIsZenMode] = useState(false);
   const [isNightMode, setIsNightMode] = useState(false);
+  // الترجمة الذكية السياقية (للمقبولين فقط)
+  const [aiStatus, setAiStatus] = useState<AiState>(() => getAiState());
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiView, setAiView] = useState<OverlayState>({ loading: false });
+  const [aiTip, setAiTip] = useState(false);
+  const aiReq = useRef(0);
   const [showControls, setShowControls] = useState(true);
   const [pages, setPages] = useState<string[]>([]);
   const [currentPage, setCurrentPage] = useState(book.lastPage || 0);
@@ -527,6 +535,40 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
       if (pdfDocRef.current) { pdfDocRef.current.destroy(); pdfDocRef.current = null; }
     };
   }, [book.id, roomId, socket, pdfRequestSent]);
+  // ── الترجمة الذكية: تُترجم الصفحة الحالية عند الطلب فقط ──
+  const pagesRef = useRef(pages); pagesRef.current = pages;
+  const aiBookKey = (book as any).contentHash || String(book.id);
+  useEffect(() => {
+    const on = (e: any) => setAiStatus(e.detail as AiState);
+    window.addEventListener(AI_STATE_EVENT, on);
+    if (getAiState().status !== 'none') refreshAiStatus();
+    return () => window.removeEventListener(AI_STATE_EVENT, on);
+  }, []);
+  const runAiTranslate = useCallback(async () => {
+    const my = ++aiReq.current;
+    const pg = currentPageRef.current;
+    setAiView({ loading: true });
+    const r = await translatePage({
+      book: { id: book.id, title: book.title, author: (book as any).author, contentHash: (book as any).contentHash },
+      page: pg, totalPages: totalPagesRef.current, lang, pdfDoc: pdfDocRef.current, pageImageUrl: pagesRef.current[pg],
+    });
+    if (my !== aiReq.current) return;
+    setAiView(r.ok ? { loading: false, text: r.text, empty: r.empty, remaining: r.remaining } : { loading: false, error: r.error, retryAfterSec: r.retryAfterSec });
+  }, [book.id, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggleAi = () => {
+    if (aiOpen) { aiReq.current++; setAiOpen(false); return; }
+    setAiOpen(true);
+    if (!aiTipSeen()) { setAiTip(true); markAiTipSeen(); }
+    runAiTranslate();
+  };
+  // عند تغيير الصفحة: نُبقي الطبقة إن كانت ترجمتها محفوظة (بلا طلب)، وإلا نُخفيها ويبقى الزر متاحاً
+  useEffect(() => {
+    if (!aiOpen) return;
+    const cached = peekTranslation(aiBookKey, currentPage, lang);
+    if (cached) setAiView({ loading: false, text: cached });
+    else { aiReq.current++; setAiOpen(false); }
+  }, [currentPage]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handlePageChange = (newPage: number) => {
     if (newPage < 0 || newPage >= totalPages || newPage === currentPage) return;
     setDirection(newPage > currentPage ? 1 : -1);
@@ -719,6 +761,7 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
               </button>
               <button onClick={() => setIsArchiveOpen(true)} className="w-9 h-9 md:w-11 md:h-11 flex items-center justify-center bg-white/5 rounded-full text-white/40 hover:bg-white/10 border border-white/[0.06]"><ListOrdered size={16}/></button>
               <button onClick={() => setIsNightMode(!isNightMode)} className={`w-9 h-9 md:w-11 md:h-11 flex items-center justify-center rounded-full transition-all border border-white/[0.06] ${isNightMode ? 'bg-red-600 text-white border-red-600' : 'bg-white/5 text-white/40'}`}>{isNightMode ? <Sun size={16}/> : <Moon size={16}/>}</button>
+              {aiStatus.status === 'approved' && <button onClick={toggleAi} aria-label={isRTL ? 'ترجمة الصفحة' : 'Translate page'} className={`w-9 h-9 md:w-11 md:h-11 flex items-center justify-center rounded-full transition-all border ${aiOpen ? 'bg-red-600 text-white border-red-600 shadow-[0_0_12px_rgba(220,38,38,0.5)]' : 'bg-white/5 text-white/40 border-white/[0.06] hover:bg-white/10'}`}><Languages size={16}/></button>}
             </div>
             <div className="flex items-center gap-2">
               {hasActiveChallenge && <button onClick={() => setIsChallengeOpen(!isChallengeOpen)} className={`w-9 h-9 md:w-11 md:h-11 flex items-center justify-center rounded-full transition-all border ${isChallengeOpen ? 'bg-amber-600 text-white border-amber-600 shadow-[0_0_12px_rgba(245,158,11,0.5)]' : 'bg-white/5 text-amber-500/60 border-white/[0.06] hover:bg-amber-600/20'}`}><Trophy size={16}/></button>}
@@ -846,6 +889,9 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
           )}
         </AnimatePresence>
       </div>
+      <AnimatePresence>
+        {aiOpen && <PageTranslateOverlay key="ai-translate" state={aiView} page={currentPage} isNight={isNightMode} appLang={lang as 'ar' | 'en'} showTip={aiTip} onClose={() => { aiReq.current++; setAiOpen(false); }} onRetry={runAiTranslate} />}
+      </AnimatePresence>
       {/* ZEN EDIT TOOLBAR — شريط واحد مدمج (أدوات + ألوان) يلتصق بعيداً عن منطقة التحديد */}
       <AnimatePresence>
         {showControls && isToolsOpen && !editingAnnoId && (
