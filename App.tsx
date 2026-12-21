@@ -26,6 +26,8 @@ import BookSearch from './components/BookSearch';
 import StorageFullDialog from './components/StorageFullDialog';
 import JoinNotice from './components/JoinNotice';
 import ClubBookOffer from './components/ClubBookOffer';
+import AiAccessModal from './components/AiAccessModal';
+import { AI_STATE_EVENT, getAiState, refreshAiStatus, type AiState } from './services/aiTranslate';
 import { clubInviteCode } from './services/clubInviteCode';
 import RenameDialog from './components/RenameDialog';
 import { findNameDuplicate } from './services/bookNames';
@@ -34,7 +36,7 @@ import {
   Menu, X, Plus, Clock, Star, BookOpen, Trash2, Globe, LayoutDashboard, Library,
   Check, Upload, Loader2, BookMarked, AlertTriangle,
   ShieldCheck, BrainCircuit, Send, Zap, Sparkles, Download, Share2, FileJson, Timer,
-  Users, Trophy, Pencil
+  Users, Trophy, Pencil, Languages
 } from 'lucide-react';
 // Global safety check for pdfjsLib to prevent initialization crashes if CDN fails to load
 if (typeof pdfjsLib !== 'undefined') {
@@ -189,6 +191,16 @@ const App: React.FC = () => {
   const [isAddingBook, setIsAddingBook] = useState(false);
   const [isAddingShelf, setIsAddingShelf] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [showAiModal, setShowAiModal] = useState(false);
+  const [aiState, setAiStateUi] = useState<AiState>(() => getAiState());
+  useEffect(() => {
+    const on = (e: any) => setAiStateUi(e.detail as AiState);
+    window.addEventListener(AI_STATE_EVENT, on);
+    // نتحقق من الحالة عند الفتح، وكل 3 دقائق ما دام الطلب معلّقاً (لإشعارك فور القبول)
+    if (getAiState().status !== 'none') refreshAiStatus();
+    const iv = window.setInterval(() => { const st = getAiState().status; if (st === 'pending' || st === 'later') refreshAiStatus(); }, 180000);
+    return () => { window.removeEventListener(AI_STATE_EVENT, on); window.clearInterval(iv); };
+  }, []);
   const [isExtracting, setIsExtracting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [newBookTitle, setNewBookTitle] = useState('');
@@ -985,6 +997,11 @@ const App: React.FC = () => {
                     <div className="p-3 rounded-xl bg-purple-600/20 group-hover:bg-purple-600/40"><Timer size={20} className="text-purple-500 group-hover:text-white" /></div>
                     <div className="flex flex-col items-start"><span className="text-[11px] font-black uppercase tracking-widest group-hover:text-white">{lang === 'ar' ? 'جلسة الكتاب' : 'Deep Session'}</span><span className="text-[7.5px] uppercase font-black opacity-30 group-hover:text-white/60">{lang === 'ar' ? 'الحاضنة المعرفية' : 'The Intellectual Incubator'}</span></div>
                   </button>
+                  {/* ── SMART TRANSLATION SIDEBAR BUTTON ── */}
+                  <button onClick={() => { setShowAiModal(true); setIsSidebarOpen(false); }} className="w-full flex items-center gap-4 p-4 rounded-[1.5rem] bg-white/[0.03] border border-white/5 hover:bg-red-600/20 transition-all group">
+                    <div className="p-3 rounded-xl bg-red-600/20 group-hover:bg-red-600/40"><Languages size={20} className="text-red-500 group-hover:text-white" /></div>
+                    <div className="flex flex-col items-start"><span className="text-[11px] font-black uppercase tracking-widest group-hover:text-white">{lang === 'ar' ? 'الترجمة الذكية' : 'Smart Translation'}</span><span className="text-[7.5px] uppercase font-black opacity-30 group-hover:text-white/60">{aiState.status === 'approved' ? (lang === 'ar' ? 'مفعّلة' : 'Active') : (aiState.status === 'pending' || aiState.status === 'later') ? (lang === 'ar' ? 'قيد الانتظار' : 'On the waiting list') : (lang === 'ar' ? 'قائمة الانتظار' : 'Join the waiting list')}</span></div>
+                  </button>
                   {/* ── READING CLUB SIDEBAR BUTTON ── */}
                   <button onClick={() => { setView(ViewState.READING_CLUB); setIsSidebarOpen(false); }} className="w-full flex items-center gap-4 p-4 rounded-[1.5rem] bg-white/[0.03] border border-white/5 hover:bg-amber-600/20 transition-all group">
                     <div className="p-3 rounded-xl bg-amber-600/20 group-hover:bg-amber-600/40"><Users size={20} className="text-amber-500 group-hover:text-white" /></div>
@@ -1706,6 +1723,7 @@ const App: React.FC = () => {
           )}
           <StorageFullDialog lang={lang as any} />
           <JoinNotice lang={lang as any} />
+          {showAiModal && <AiAccessModal lang={lang as 'ar' | 'en'} onClose={() => setShowAiModal(false)} />}
           <ClubBookOffer lang={lang as any} idle={view === ViewState.SHELF} shelves={shelves} onImport={importClubBook} onOpenBook={(b) => { setSelectedBook(b); setView(ViewState.READER); }} />
           {renameTarget && (
             <RenameDialog
