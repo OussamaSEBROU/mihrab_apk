@@ -9,7 +9,7 @@ import { challengeService } from '../services/challengeService';
 import ChallengeLeaderboard from './ChallengeLeaderboard';
 import WisdomIndex from './WisdomIndex';
 import PageTranslateOverlay, { type OverlayState } from './PageTranslateOverlay';
-import { AI_STATE_EVENT, getAiState, refreshAiStatus, translatePage, peekTranslation, aiTipSeen, markAiTipSeen, type AiState } from '../services/aiTranslate';
+import { AI_STATE_EVENT, getAiState, refreshAiStatus, translatePage, peekTranslationFull, aiTipSeen, markAiTipSeen, getTargetLang, setTargetLang, type AiState } from '../services/aiTranslate';
 import AnnotationEditor, { type AnnotationPatch } from './AnnotationEditor';
 import { 
   ChevronLeft, ChevronRight, Maximize2, Highlighter, 
@@ -95,11 +95,13 @@ const TOOL_ICONS = {
 const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpdate, socket, roomId, roomData }) => {
   const [isZenMode, setIsZenMode] = useState(false);
   const [isNightMode, setIsNightMode] = useState(false);
-  // الترجمة الذكية السياقية (للمقبولين فقط)
+  // الترجمة السياقية بالذكاء الاصطناعي (للمقبولين فقط)
   const [aiStatus, setAiStatus] = useState<AiState>(() => getAiState());
   const [aiOpen, setAiOpen] = useState(false);
   const [aiView, setAiView] = useState<OverlayState>({ loading: false });
   const [aiTip, setAiTip] = useState(false);
+  const [aiLang, setAiLang] = useState<string | null>(() => getTargetLang());
+  const [aiPicking, setAiPicking] = useState(false);
   const aiReq = useRef(0);
   const [showControls, setShowControls] = useState(true);
   const [pages, setPages] = useState<string[]>([]);
@@ -535,7 +537,7 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
       if (pdfDocRef.current) { pdfDocRef.current.destroy(); pdfDocRef.current = null; }
     };
   }, [book.id, roomId, socket, pdfRequestSent]);
-  // ── الترجمة الذكية: تُترجم الصفحة الحالية عند الطلب فقط ──
+  // ── الترجمة السياقية: تُترجم الصفحة الحالية عند الطلب فقط ──
   const pagesRef = useRef(pages); pagesRef.current = pages;
   const aiBookKey = (book as any).contentHash || String(book.id);
   useEffect(() => {
@@ -544,29 +546,35 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
     if (getAiState().status !== 'none') refreshAiStatus();
     return () => window.removeEventListener(AI_STATE_EVENT, on);
   }, []);
-  const runAiTranslate = useCallback(async () => {
+  const runAiTranslate = useCallback(async (code?: string) => {
+    const target = code || getTargetLang();
+    if (!target) { setAiPicking(true); return; }
     const my = ++aiReq.current;
     const pg = currentPageRef.current;
+    setAiPicking(false);
     setAiView({ loading: true });
     const r = await translatePage({
       book: { id: book.id, title: book.title, author: (book as any).author, contentHash: (book as any).contentHash },
-      page: pg, totalPages: totalPagesRef.current, lang, pdfDoc: pdfDocRef.current, pageImageUrl: pagesRef.current[pg],
+      page: pg, totalPages: totalPagesRef.current, lang: target, pdfDoc: pdfDocRef.current, pageImageUrl: pagesRef.current[pg],
     });
     if (my !== aiReq.current) return;
-    setAiView(r.ok ? { loading: false, text: r.text, empty: r.empty, remaining: r.remaining } : { loading: false, error: r.error, retryAfterSec: r.retryAfterSec });
-  }, [book.id, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+    setAiView(r.ok
+      ? { loading: false, text: r.text, marks: r.marks, empty: r.empty, remaining: r.remaining }
+      : { loading: false, error: r.error, retryAfterSec: r.retryAfterSec, until: r.until, reason: r.reason });
+  }, [book.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleAi = () => {
-    if (aiOpen) { aiReq.current++; setAiOpen(false); return; }
+    if (aiOpen) { aiReq.current++; setAiOpen(false); setAiPicking(false); return; }
     setAiOpen(true);
     if (!aiTipSeen()) { setAiTip(true); markAiTipSeen(); }
-    runAiTranslate();
+    runAiTranslate();   // أول مرة بلا لغة محفوظة: يفتح اختيار اللغة بدل الترجمة
   };
+  const pickAiLang = (code: string) => { setTargetLang(code); setAiLang(code); runAiTranslate(code); };
   // عند تغيير الصفحة: نُبقي الطبقة إن كانت ترجمتها محفوظة (بلا طلب)، وإلا نُخفيها ويبقى الزر متاحاً
   useEffect(() => {
     if (!aiOpen) return;
-    const cached = peekTranslation(aiBookKey, currentPage, lang);
-    if (cached) setAiView({ loading: false, text: cached });
-    else { aiReq.current++; setAiOpen(false); }
+    const cached = aiLang ? peekTranslationFull(aiBookKey, currentPage, aiLang) : null;
+    if (cached) { setAiPicking(false); setAiView({ loading: false, text: cached.t, marks: cached.m }); }
+    else { aiReq.current++; setAiOpen(false); setAiPicking(false); }
   }, [currentPage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handlePageChange = (newPage: number) => {
@@ -890,7 +898,7 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
         </AnimatePresence>
       </div>
       <AnimatePresence>
-        {aiOpen && <PageTranslateOverlay key="ai-translate" state={aiView} page={currentPage} isNight={isNightMode} appLang={lang as 'ar' | 'en'} showTip={aiTip} onClose={() => { aiReq.current++; setAiOpen(false); }} onRetry={runAiTranslate} />}
+        {aiOpen && <PageTranslateOverlay key="ai-translate" state={aiView} page={currentPage} isNight={isNightMode} appLang={lang as 'ar' | 'en'} targetLang={aiLang} picking={aiPicking} showTip={aiTip} onClose={() => { aiReq.current++; setAiOpen(false); setAiPicking(false); }} onRetry={() => runAiTranslate()} onPick={pickAiLang} onTogglePicker={() => setAiPicking(v => !v)} />}
       </AnimatePresence>
       {/* ZEN EDIT TOOLBAR — شريط واحد مدمج (أدوات + ألوان) يلتصق بعيداً عن منطقة التحديد */}
       <AnimatePresence>
