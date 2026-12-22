@@ -1005,3 +1005,4 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
   );
 };
 export default Reader;
+
