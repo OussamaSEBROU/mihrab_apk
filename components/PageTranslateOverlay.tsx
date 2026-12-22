@@ -150,3 +150,4 @@ export default function PageTranslateOverlay({ state, page, isNight, appLang, ta
     </MotionDiv>
   );
 }
+
