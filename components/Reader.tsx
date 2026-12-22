@@ -9,6 +9,7 @@ import { challengeService } from '../services/challengeService';
 import ChallengeLeaderboard from './ChallengeLeaderboard';
 import WisdomIndex from './WisdomIndex';
 import PageTranslateOverlay, { type OverlayState } from './PageTranslateOverlay';
+import { locateEmphasis, emphasisSignature, type UserMark } from '../services/aiEmphasis';
 import { AI_STATE_EVENT, getAiState, refreshAiStatus, translatePage, peekTranslationFull, aiTipSeen, markAiTipSeen, getTargetLang, setTargetLang, type AiState } from '../services/aiTranslate';
 import AnnotationEditor, { type AnnotationPatch } from './AnnotationEditor';
 import { 
@@ -564,6 +565,7 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
   }, [book.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleAi = () => {
     if (aiOpen) { aiReq.current++; setAiOpen(false); setAiPicking(false); return; }
+    setIsToolsOpen(false);   // شريط الأدوات كان يغطي رأس اللوحة
     setAiOpen(true);
     if (!aiTipSeen()) { setAiTip(true); markAiTipSeen(); }
     runAiTranslate();   // أول مرة بلا لغة محفوظة: يفتح اختيار اللغة بدل الترجمة
@@ -705,6 +707,19 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
     () => annotations.filter(a => a.pageIndex === currentPage),
     [annotations, currentPage]
   );
+  // الترجمة: إبراز ما حدّده القارئ على هذه الصفحة بلونه
+  const [aiUserMarks, setAiUserMarks] = useState<{ key: string; marks: UserMark[] }>({ key: '', marks: [] });
+  const emphasisKey = `${currentPage}|${aiLang}|${emphasisSignature(annotationsForPage)}`;
+  useEffect(() => {
+    const el = frameRef.current;
+    if (!aiOpen || !aiLang || !aiView.text || !el) return;
+    let alive = true;
+    locateEmphasis({
+      bookKey: aiBookKey, page: currentPage, lang: aiLang, translation: aiView.text, annos: annotationsForPage,
+      pdfDoc: pdfDocRef.current, pageImageUrl: pagesRef.current[currentPage], frame: { w: el.offsetWidth, h: el.offsetHeight },
+    }).then(marks => { if (alive) setAiUserMarks({ key: emphasisKey, marks }); });
+    return () => { alive = false; };
+  }, [aiOpen, aiView.text, emphasisKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const commitAnnotationPatch = useCallback((id: string, patch: AnnotationPatch) => {
     const next = annotationsRef.current.map(a => a.id === id ? { ...a, ...patch } : a);
     applyAnnotations(next, true);
@@ -898,7 +913,7 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
         </AnimatePresence>
       </div>
       <AnimatePresence>
-        {aiOpen && <PageTranslateOverlay key="ai-translate" state={aiView} page={currentPage} isNight={isNightMode} appLang={lang as 'ar' | 'en'} targetLang={aiLang} picking={aiPicking} showTip={aiTip} onClose={() => { aiReq.current++; setAiOpen(false); setAiPicking(false); }} onRetry={() => runAiTranslate()} onPick={pickAiLang} onTogglePicker={() => setAiPicking(v => !v)} />}
+        {aiOpen && <PageTranslateOverlay key="ai-translate" state={aiView} page={currentPage} isNight={isNightMode} appLang={lang as 'ar' | 'en'} targetLang={aiLang} picking={aiPicking} showTip={aiTip} userMarks={aiUserMarks.key === emphasisKey ? aiUserMarks.marks : undefined} onClose={() => { aiReq.current++; setAiOpen(false); setAiPicking(false); }} onRetry={() => runAiTranslate()} onPick={pickAiLang} onTogglePicker={() => setAiPicking(v => !v)} />}
       </AnimatePresence>
       {/* ZEN EDIT TOOLBAR — شريط واحد مدمج (أدوات + ألوان) يلتصق بعيداً عن منطقة التحديد */}
       <AnimatePresence>
@@ -1005,4 +1020,3 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
   );
 };
 export default Reader;
-
