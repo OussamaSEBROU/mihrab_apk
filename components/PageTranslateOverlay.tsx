@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Languages, X, Copy, Check, RefreshCw, Loader2, ChevronDown } from 'lucide-react';
 import { AI_LANGS, type AiMark } from '../services/aiTranslate';
+import type { UserMark } from '../services/aiEmphasis';
 
 const MotionDiv = motion.div as any;
 
@@ -18,28 +19,31 @@ interface Props {
   targetLang: string | null;  // لغة الترجمة التي اختارها المستخدم
   picking: boolean;
   showTip: boolean;
+  userMarks?: UserMark[];     // ما حدّده القارئ في الصفحة، بمقابله في الترجمة
   onClose: () => void;
   onRetry: () => void;
   onPick: (code: string) => void;
   onTogglePicker: () => void;
 }
 
-const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 
 /** طبقة الترجمة فوق الصفحة: واضحة في الوضعين، والمصطلحات المحورية مظلّلة مع أصلها بلغة الكتاب */
-export default function PageTranslateOverlay({ state, page, isNight, appLang, targetLang, picking, showTip, onClose, onRetry, onPick, onTogglePicker }: Props) {
+export default function PageTranslateOverlay({ state, page, isNight, appLang, targetLang, picking, showTip, userMarks, onClose, onRetry, onPick, onTogglePicker }: Props) {
   const isRTL = appLang === 'ar';
   const [copied, setCopied] = useState(false);
   const T = (ar: string, en: string) => (isRTL ? ar : en);
   const lang = AI_LANGS.find(l => l.code === targetLang);
   const textRtl = !!lang?.rtl;
 
-  const shell = isNight ? 'bg-black/90 border-white/10 text-white/90' : 'bg-white/95 border-black/10 text-neutral-900';
-  const sub = isNight ? 'text-white/40' : 'text-black/45';
-  const line = isNight ? 'border-white/10' : 'border-black/10';
-  const skel = isNight ? 'bg-white/10' : 'bg-black/10';
-  const markCls = isNight ? 'text-amber-300 bg-amber-400/10 border-b border-amber-400/60' : 'text-red-700 bg-red-600/10 border-b border-red-500/50';
-  const srcCls = isNight ? 'text-amber-200/60' : 'text-red-800/60';
+  // ورقة قراءة: أسود الهوية ليلاً، وورق دافئ نهاراً
+  const shell = isNight ? 'bg-[#000a00] border-white/[0.08] text-white/85' : 'bg-[#faf8f3] border-black/10 text-neutral-900';
+  const sub = isNight ? 'text-white/35' : 'text-black/40';
+  const line = isNight ? 'border-white/[0.07]' : 'border-black/[0.08]';
+  const skel = isNight ? 'bg-white/[0.07]' : 'bg-black/[0.07]';
+  const markCls = isNight ? 'text-amber-300 border-b border-amber-400/50' : 'text-red-800 border-b border-red-700/40';
+  const srcCls = isNight ? 'text-white/35' : 'text-black/40';
+  const iconBtn = `w-8 h-8 shrink-0 rounded-full flex items-center justify-center transition-colors ${isNight ? 'text-white/50' : 'text-black/55'} ${isNight ? 'active:bg-white/10' : 'active:bg-black/5'}`;
 
   const copy = async () => {
     if (!state.text) return;
@@ -69,85 +73,114 @@ export default function PageTranslateOverlay({ state, page, isNight, appLang, ta
   })();
   const canRetry = state.error && ['BUSY', 'NETWORK', 'FAILED', 'UPSTREAM'].includes(state.error) || (state.error && !['USER_QUOTA', 'NOT_APPROVED', 'SUSPENDED', 'NOT_CONFIGURED', 'BUSY'].includes(state.error));
 
-  // تظليل المصطلحات المحورية + وسم أصلها (مرة واحدة لكل مصطلح في الصفحة)
+  // تحديدات القارئ بلونها أولاً، ثم المصطلحات المحورية مع أصلها (مرة واحدة لكل مصطلح)
   const rendered = useMemo(() => {
-    const paras = (state.text || '').split(/\n{2,}|\n/).map(s => s.trim()).filter(Boolean);
-    const marks = (state.marks || []).filter(m => m.tgt && m.src);
-    if (!marks.length) return paras.map((p, i) => <p key={i}>{p}</p>);
-    const map = new Map(marks.map(m => [m.tgt, m.src]));
-    const re = new RegExp(`(${[...map.keys()].sort((a, b) => b.length - a.length).map(escRe).join('|')})`, 'g');
+    const full = state.text || '';
+    type Span = { s: number; e: number; color?: string; src?: string };
+    const spans: Span[] = [];
+    const free = (s: number, e: number) => spans.every(x => e <= x.s || s >= x.e);
+    for (const u of userMarks || []) {
+      const s = full.indexOf(u.tgt);
+      if (s >= 0 && free(s, s + u.tgt.length)) spans.push({ s, e: s + u.tgt.length, color: u.color });
+    }
     const tagged = new Set<string>();
-    return paras.map((p, i) => (
-      <p key={i}>
-        {p.split(re).map((part, j) => {
-          const src = map.get(part);
-          if (!src) return <React.Fragment key={j}>{part}</React.Fragment>;
-          const first = !tagged.has(part); tagged.add(part);
-          return (
-            <span key={j}>
-              <span className={`${markCls} rounded-[3px] px-0.5 font-bold`}>{part}</span>
-              {first && <bdi dir="auto" className={`${srcCls} text-[10px] font-bold mx-1`}>({src})</bdi>}
-            </span>
-          );
-        })}
-      </p>
-    ));
-  }, [state.text, state.marks, markCls, srcCls]);
+    const marks = (state.marks || []).filter(m => m.tgt && m.src).sort((a, b) => b.tgt.length - a.tgt.length);
+    for (const m of marks) {
+      for (let s = full.indexOf(m.tgt); s >= 0; s = full.indexOf(m.tgt, s + m.tgt.length)) {
+        if (!free(s, s + m.tgt.length)) continue;
+        spans.push({ s, e: s + m.tgt.length, src: tagged.has(m.tgt) ? '' : m.src }); tagged.add(m.tgt);
+      }
+    }
+    spans.sort((a, b) => a.s - b.s);
+    let from = 0;
+    return full.split('\n').map((line, i) => {
+      const start = from, end = from + line.length; from = end + 1;
+      if (!line.trim()) return null;
+      const out: React.ReactNode[] = [];
+      let at = start;
+      for (const sp of spans) {
+        const s = Math.max(sp.s, start), e = Math.min(sp.e, end);
+        if (e <= s) continue;
+        if (s > at) out.push(full.slice(at, s));
+        out.push(sp.color ? (
+          <mark key={s} className="rounded-[3px] font-bold text-inherit" style={{ backgroundColor: `${sp.color}40`, boxShadow: `inset 0 -2px 0 ${sp.color}` }}>{full.slice(s, e)}</mark>
+        ) : (
+          <span key={s}>
+            <span className={`${markCls} rounded-[3px] font-bold`}>{full.slice(s, e)}</span>
+            {sp.src && e === sp.e && <bdi dir="auto" className={`${srcCls} text-[10px] font-bold mx-1`}>({sp.src})</bdi>}
+          </span>
+        ));
+        at = e;
+      }
+      if (at < end) out.push(full.slice(at, end));
+      return <p key={i}>{out}</p>;
+    });
+  }, [state.text, state.marks, userMarks, markCls, srcCls]);
 
   return (
+    <>
+    {/* ضغطة خارج اللوحة (على صفحة القراءة) تعيدك للقراءة؛ تبتلع اللمسة فلا ترسم تحديداً. تبقى تحت الشريط العلوي (1100) */}
+    <div className="fixed inset-0 z-[1050]" onPointerDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onClose(); }} />
     <MotionDiv
-      initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} transition={{ duration: 0.18 }}
+      initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       onPointerDown={(e: any) => e.stopPropagation()} onTouchStart={(e: any) => e.stopPropagation()}
-      className={`fixed z-[1500] inset-x-3 top-[76px] bottom-[132px] md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[min(760px,92vw)] rounded-2xl border backdrop-blur-xl shadow-[0_10px_40px_rgba(0,0,0,0.5)] flex flex-col overflow-hidden ${shell}`}
+      className={`fixed z-[1500] inset-x-3 top-[76px] bottom-[132px] md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[min(680px,92vw)] rounded-3xl border shadow-[0_24px_60px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden ${shell}`}
       dir={isRTL ? 'rtl' : 'ltr'}
     >
-      <div className={`flex items-center gap-2 px-3.5 py-2.5 border-b ${line}`}>
-        <div className="w-7 h-7 rounded-lg bg-red-600/15 border border-red-600/30 flex items-center justify-center shrink-0"><Languages size={14} className="text-red-500" /></div>
+      <div className={`flex items-center gap-1 ps-5 pe-3 py-2.5 border-b ${line}`}>
+        <span className="w-[3px] h-6 rounded-full bg-red-600 shrink-0 me-2" />
         <div className="min-w-0 flex-1">
-          <div className="text-[11px] font-black tracking-normal truncate">{T('ترجمة سياقية', 'Contextual translation')}</div>
-          <div className={`text-[9px] font-bold truncate ${sub}`}>{T(`الصفحة ${page + 1}`, `Page ${page + 1}`)}{typeof state.remaining === 'number' ? ` · ${T(`متبقٍ اليوم ${state.remaining}`, `${state.remaining} left today`)}` : ''}</div>
+          <div className="text-xs font-black truncate">{T('ترجمة سياقية', 'Contextual translation')}</div>
+          <div className={`text-[10px] font-bold truncate ${sub}`}>{T(`الصفحة ${page + 1}`, `Page ${page + 1}`)}</div>
         </div>
-        <button onClick={onTogglePicker} className={`h-7 px-2.5 rounded-full border flex items-center gap-1 text-[10px] font-black ${picking ? 'border-red-500/60 text-red-500' : `${line} ${sub}`}`}>
-          {lang?.name || T('اللغة', 'Language')}<ChevronDown size={11} className={picking ? 'rotate-180' : ''} />
+        <button onClick={onTogglePicker} className={`h-8 px-2.5 rounded-full flex items-center gap-1 text-[10px] font-black ${picking ? 'text-red-500 bg-red-600/10' : sub}`}>
+          {lang?.name || T('اللغة', 'Language')}<ChevronDown size={12} className={`transition-transform ${picking ? 'rotate-180' : ''}`} />
         </button>
-        {state.text && !picking && <button onClick={copy} className={`w-8 h-8 rounded-full flex items-center justify-center border ${line} ${sub}`}>{copied ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}</button>}
-        <button onClick={onClose} className={`w-8 h-8 rounded-full flex items-center justify-center border ${line} ${sub}`}><X size={14} /></button>
+        {state.text && !picking && <button onClick={copy} aria-label={T('نسخ', 'Copy')} className={iconBtn}>{copied ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}</button>}
+        <button onClick={onClose} aria-label={T('إغلاق', 'Close')} className={iconBtn}><X size={16} /></button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-3">
+      <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4">
         {picking ? (
-          <div className="space-y-3">
-            <p className={`text-[11px] font-bold ${sub}`}>{T('ترجم إلى:', 'Translate into:')}</p>
-            <div className="grid grid-cols-2 gap-2">
+          <div>
+            <p className={`text-[10px] font-black mb-1 ${sub}`}>{T('ترجم إلى', 'Translate into')}</p>
+            <div className="grid grid-cols-2 gap-x-5">
               {AI_LANGS.map(l => (
                 <button key={l.code} onClick={() => onPick(l.code)}
-                  className={`h-10 rounded-xl border text-[12px] font-black transition-all ${targetLang === l.code ? 'border-red-500/70 bg-red-600/15 text-red-500' : `${line} ${isNight ? 'text-white/70 hover:bg-white/5' : 'text-black/70 hover:bg-black/5'}`}`}>
-                  {l.name}
+                  className={`h-11 border-b flex items-center justify-between text-xs font-bold ${line} ${targetLang === l.code ? 'text-red-500' : ''}`}>
+                  <bdi>{l.name}</bdi>{targetLang === l.code && <Check size={14} />}
                 </button>
               ))}
             </div>
           </div>
         ) : state.loading ? (
-          <div className="space-y-2.5">
-            <div className={`flex items-center gap-2 text-[11px] font-bold ${sub}`}><Loader2 size={13} className="animate-spin text-red-500" />{T('جارٍ الترجمة بحسب سياق الكتاب…', 'Translating in the context of the book…')}</div>
-            {[92, 100, 85, 96, 70, 100, 88, 60].map((w, i) => <div key={i} className={`h-2.5 rounded-full animate-pulse ${skel}`} style={{ width: `${w}%` }} />)}
+          <div className="space-y-6">
+            <div className={`flex items-center gap-2 text-[10px] font-bold ${sub}`}><Loader2 size={12} className="animate-spin text-red-500" />{T('جارٍ إعداد الترجمة…', 'Preparing the translation…')}</div>
+            {[[100, 94, 98, 62], [96, 100, 90, 97, 48]].map((group, g) => (
+              <div key={g} className="space-y-3.5">
+                {group.map((w, i) => <div key={i} className={`h-2 rounded-full animate-pulse ${skel}`} style={{ width: `${w}%` }} />)}
+              </div>
+            ))}
           </div>
         ) : state.error ? (
-          <div className="space-y-3 pt-2">
-            <p className="text-[12px] font-bold leading-7 text-amber-500">{errMsg}</p>
-            {canRetry && <button onClick={onRetry} className="h-9 px-4 rounded-xl bg-red-600 text-white text-[11px] font-black flex items-center gap-2"><RefreshCw size={13} />{T('إعادة المحاولة', 'Retry')}</button>}
+          <div className="h-full flex flex-col items-center justify-center text-center gap-4 px-4">
+            <p className="text-xs font-bold leading-7 text-amber-500">{errMsg}</p>
+            {canRetry && <button onClick={onRetry} className="h-9 px-5 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center gap-2"><RefreshCw size={12} />{T('إعادة المحاولة', 'Retry')}</button>}
           </div>
         ) : state.empty ? (
-          <p className={`text-[12px] font-bold leading-7 pt-2 ${sub}`}>{T('لا يوجد نص قابل للترجمة في هذه الصفحة.', 'There is no translatable text on this page.')}</p>
+          <p className={`h-full flex items-center justify-center text-center text-xs font-bold leading-7 ${sub}`}>{T('لا يوجد نص قابل للترجمة في هذه الصفحة.', 'There is no translatable text on this page.')}</p>
         ) : (
-          <div className="space-y-3 text-[13px] leading-7 font-medium" dir={textRtl ? 'rtl' : 'ltr'}>{rendered}</div>
+          <div className="space-y-4 text-[13px] leading-8 font-medium select-text" dir={textRtl ? 'rtl' : 'ltr'}>{rendered}</div>
         )}
       </div>
 
-      {showTip && !picking && !state.loading && state.text && (
-        <div className={`px-3.5 py-2 border-t text-[9px] font-bold ${line} ${sub}`}>{T('اضغط أيقونة الترجمة مرة أخرى لإخفاء الطبقة. المصطلحات المظلّلة مرفقة بأصلها.', 'Tap the translate icon again to hide this layer. Highlighted terms show their original.')}</div>
+      {!picking && !state.loading && state.text && (showTip || typeof state.remaining === 'number') && (
+        <div className={`px-5 py-2 border-t flex items-center justify-between gap-3 text-[10px] font-bold ${line} ${sub}`}>
+          <span className="truncate">{showTip ? T('اضغط خارج اللوحة للعودة إلى القراءة', 'Tap outside to return to reading') : ''}</span>
+          {typeof state.remaining === 'number' && <span className="shrink-0 tabular-nums">{T(`متبقٍ اليوم ${state.remaining}`, `${state.remaining} left today`)}</span>}
+        </div>
       )}
     </MotionDiv>
+    </>
   );
 }
-
