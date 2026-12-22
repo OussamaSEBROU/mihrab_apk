@@ -150,3 +150,4 @@ export default function AiAccessModal({ lang, onClose }: { lang: 'ar' | 'en'; on
     </div>
   );
 }
+
