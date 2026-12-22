@@ -54,25 +54,40 @@ const AnnotationEditor: React.FC<Props> = ({ lang, annotation, colors, onCommit,
   const [color, setColor] = useState(annotation.color);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // لوحة المفاتيح: ترفع البطاقة فوقها بدل أن تحجبها (visualViewport)
-  const [vp, setVp] = useState<{ kb: number; h: number }>({ kb: 0, h: 0 });
+  // لوحة المفاتيح: أثناء الكتابة تثبت البطاقة أعلى الشاشة بارتفاع لا يبلغ اللوحة.
+  // لا نعتمد على إبلاغ WebView عن ارتفاع اللوحة لأنه يختلف بين الأجهزة.
+  const touch = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+  const fullH = useRef(typeof window !== 'undefined' ? window.innerHeight : 0);
+  const [typing, setTyping] = useState(touch && !annotation.title && !annotation.text);
+  const [vh, setVh] = useState(0);
+  const blurTimer = useRef<number | null>(null);
   useEffect(() => {
     const vv = window.visualViewport;
-    if (!vv) return;
-    const upd = () => {
-      const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
-      setVp(prev => (prev.kb === kb && prev.h === Math.round(vv.height) ? prev : { kb, h: Math.round(vv.height) }));
-    };
+    const upd = () => setVh(Math.round(vv ? vv.height : window.innerHeight));
     upd();
-    vv.addEventListener('resize', upd);
-    vv.addEventListener('scroll', upd);
-    return () => { vv.removeEventListener('resize', upd); vv.removeEventListener('scroll', upd); };
+    vv?.addEventListener('resize', upd);
+    window.addEventListener('resize', upd);
+    return () => { vv?.removeEventListener('resize', upd); window.removeEventListener('resize', upd); if (blurTimer.current) window.clearTimeout(blurTimer.current); };
   }, []);
-  const kbOpen = vp.kb > 80;
-  const bringIntoView = (el: HTMLElement | null) => {
-    if (!el) return;
-    window.setTimeout(() => { try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { /* noop */ } }, 280);
+  // إن أبلغ الجهاز عن المساحة الحقيقية نستعملها، وإلا نفترض أن اللوحة تأخذ أقل من نصف الشاشة
+  const room = vh && fullH.current - vh > 120 ? vh : Math.round(fullH.current * 0.54);
+  const fieldsRef = useRef<HTMLDivElement>(null);
+  const onFieldFocus = (el: HTMLElement) => {
+    if (blurTimer.current) window.clearTimeout(blurTimer.current);
+    if (!touch) return;
+    setTyping(true);
+    // نمرّر داخل البطاقة فقط (scrollIntoView كان يزيح الشاشة كلها)
+    window.setTimeout(() => {
+      const box = fieldsRef.current;
+      if (box) box.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 24), behavior: 'smooth' });
+    }, 250);
   };
+  const onFieldBlur = () => {
+    if (blurTimer.current) window.clearTimeout(blurTimer.current);
+    blurTimer.current = window.setTimeout(() => setTyping(false), 200);
+  };
+  // الضغط على زر لا يسحب التركيز، فلا تقفز البطاقة تحت الإصبع
+  const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 
   // مراجع للقيم الحالية كي لا تتغير هوية الدوال أثناء الكتابة
   const draftRef = useRef<AnnotationPatch>({});
@@ -127,21 +142,21 @@ const AnnotationEditor: React.FC<Props> = ({ lang, annotation, colors, onCommit,
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[4000] bg-black/60 backdrop-blur-lg flex items-end md:items-center justify-center p-3 md:p-6 pointer-events-auto"
+      className={`fixed inset-0 z-[4000] bg-black/60 backdrop-blur-lg flex ${typing ? 'items-start' : 'items-end md:items-center'} justify-center p-3 md:p-6 pointer-events-auto`}
       dir={isRTL ? 'rtl' : 'ltr'}
       onClick={handleClose}
-      style={{ paddingBottom: kbOpen ? vp.kb + 8 : 'max(0.75rem, env(safe-area-inset-bottom))', transition: 'padding-bottom .15s ease' }}
+      style={typing ? { paddingTop: 'max(0.75rem, env(safe-area-inset-top))' } : { paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
     >
       <MotionDiv
         initial={{ y: 40, opacity: 0.6 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ type: 'spring', stiffness: 420, damping: 34 }}
         onClick={(e: React.MouseEvent) => e.stopPropagation()}
-        style={kbOpen ? { maxHeight: Math.max(240, vp.h - 20) } : undefined}
+        style={typing ? { maxHeight: Math.max(240, room - 24) } : undefined}
         className="w-full max-w-[420px] max-h-[92dvh] flex flex-col rounded-[2rem] border border-white/10 bg-black/55 backdrop-blur-2xl shadow-[0_30px_80px_rgba(0,0,0,0.75)] overflow-hidden"
       >
         {/* ── Header ── */}
-        <div className="shrink-0 flex items-center justify-between gap-3 px-5 pt-5 pb-3">
+        <div className={`shrink-0 flex items-center justify-between gap-3 px-5 ${typing ? 'pt-3 pb-2' : 'pt-5 pb-3'}`}>
           <div className="flex items-center gap-3 min-w-0">
             <span
               className="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center border border-white/10 transition-colors"
@@ -169,7 +184,7 @@ const AnnotationEditor: React.FC<Props> = ({ lang, annotation, colors, onCommit,
         </div>
 
         {/* ── Fields ── */}
-        <div className="flex-1 overflow-y-auto no-scrollbar px-5 pb-2 space-y-3 overscroll-contain">
+        <div ref={fieldsRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pb-2 space-y-3 overscroll-contain">
           <div>
             <label className="block mb-1.5 text-[10px] font-black text-white/40">{isRTL ? 'العنوان' : 'Title'}</label>
             <input
@@ -182,8 +197,8 @@ const AnnotationEditor: React.FC<Props> = ({ lang, annotation, colors, onCommit,
               autoCorrect="off"
               spellCheck={false}
               onChange={(e) => { const v = e.target.value; setTitle(v); schedule({ title: v }); }}
-              onFocus={(e) => bringIntoView(e.currentTarget)}
-              onBlur={flush}
+              onFocus={(e) => onFieldFocus(e.currentTarget)}
+              onBlur={() => { flush(); onFieldBlur(); }}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); textRef.current?.focus(); } }}
               className="w-full rounded-2xl bg-white/[0.06] border border-white/10 px-4 py-3 text-[13px] font-bold text-white outline-none focus:border-white/30 focus:bg-white/[0.09] placeholder:text-white/20 transition-colors"
               placeholder={isRTL ? 'عنوان التعديل...' : 'Entry title...'}
@@ -202,10 +217,10 @@ const AnnotationEditor: React.FC<Props> = ({ lang, annotation, colors, onCommit,
               rows={3}
               spellCheck={false}
               onChange={(e) => { const v = e.target.value; setText(v); schedule({ text: v }); }}
-              onFocus={(e) => bringIntoView(e.currentTarget)}
-              onBlur={flush}
+              onFocus={(e) => onFieldFocus(e.currentTarget)}
+              onBlur={() => { flush(); onFieldBlur(); }}
               className="w-full rounded-2xl bg-white/[0.06] border border-white/10 px-4 py-3 text-[13px] leading-relaxed font-medium text-white outline-none focus:border-white/30 focus:bg-white/[0.09] placeholder:text-white/20 resize-none transition-colors"
-              style={{ minHeight: 92, maxHeight: 180 }}
+              style={{ minHeight: typing ? 68 : 92, maxHeight: typing ? 110 : 180 }}
               placeholder={isRTL ? 'ملاحظات استخلاص الحكمة...' : 'Wisdom notes...'}
             />
           </div>
@@ -221,6 +236,7 @@ const AnnotationEditor: React.FC<Props> = ({ lang, annotation, colors, onCommit,
                     type="button"
                     aria-label={c.name}
                     aria-pressed={active}
+                    onMouseDown={keepFocus}
                     onClick={() => { setColor(c.hex); schedule({ color: c.hex }); flush(); }}
                     className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-transform active:scale-90 ${active ? 'scale-110' : 'opacity-70'}`}
                     style={{
@@ -237,7 +253,7 @@ const AnnotationEditor: React.FC<Props> = ({ lang, annotation, colors, onCommit,
         </div>
 
         {/* ── Footer ── */}
-        <div className="shrink-0 px-5 pt-3 pb-5 flex items-center gap-2.5 border-t border-white/5 mt-2">
+        <div onMouseDown={keepFocus} className={`shrink-0 px-5 pt-3 ${typing ? 'pb-3' : 'pb-5'} flex items-center gap-2.5 border-t border-white/5 mt-2`}>
           {confirmDelete ? (
             <>
               <button
