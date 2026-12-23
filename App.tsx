@@ -954,7 +954,7 @@ const App: React.FC = () => {
                 initial={{ x: lang === 'ar' ? '100%' : '-100%' }} animate={{ x: 0 }} exit={{ x: lang === 'ar' ? '100%' : '-100%' }} transition={{ type: 'spring', damping: 30, stiffness: 250 }}
                 className={`absolute top-0 bottom-0 ${lang === 'ar' ? 'right-0' : 'left-0'} w-[82vw] md:w-80 bg-[#050c05] border-none flex flex-col shadow-2xl overflow-hidden pointer-events-auto`}
               >
-                <div className="p-8 flex items-center justify-between border-b border-white/5 shrink-0 relative z-10">
+                <div className="px-5 py-4 flex items-center justify-between border-b border-white/5 shrink-0 relative z-10">
                   <div className="flex items-center gap-4">
                     <img src="/icon.png" className="w-10 h-10 rounded-2xl object-cover shadow-[0_0_25px_rgba(255,0,0,0.5)] border border-red-600/30" alt="Sanctuary Logo" />
                     <div className="flex flex-col">
@@ -964,9 +964,9 @@ const App: React.FC = () => {
                   </div>
                   <button onClick={() => setIsSidebarOpen(false)} className="w-10 h-10 flex items-center justify-center rounded-full bg-white/5 text-white/40 hover:text-white transition-all"><X size={20} /></button>
                 </div>
-                <div className="flex-1 overflow-y-auto custom-scroll p-6 space-y-10 relative z-10">
+                <div className="flex-1 overflow-y-auto overscroll-contain custom-scroll px-4 pt-4 pb-8 space-y-6 relative z-10">
                   {/* Dynamic Stats Header */}
-                  <div className="bg-gradient-to-br from-red-600/20 to-transparent p-6 rounded-[2rem] border border-red-600/20">
+                  <div className="bg-gradient-to-br from-red-600/20 to-transparent p-5 rounded-3xl border border-red-600/20">
                     <div className="flex justify-between items-start mb-4">
                       <div className="flex flex-col">
                         <span className="text-[10px] font-black uppercase text-red-600 tracking-widest mb-1">{lang === 'ar' ? 'الرتبة المعرفية' : 'Cognitive Rank'}</span>
@@ -988,39 +988,41 @@ const App: React.FC = () => {
                       <span>{10 - (activeBookStats.stars % 10)} {lang === 'ar' ? 'نجوم للمستوى التالي' : 'stars to next level'}</span>
                     </div>
                   </div>
-                  <button onClick={() => { setView(ViewState.DASHBOARD); setIsSidebarOpen(false); }} className="w-full flex items-center gap-4 p-4 rounded-[1.5rem] bg-white/[0.03] border border-white/5 hover:bg-white/10 transition-all group">
-                    <div className="p-3 rounded-xl bg-red-600/20 group-hover:bg-red-600/40"><LayoutDashboard size={20} className="text-red-600 group-hover:text-white" /></div>
-                    <div className="flex flex-col items-start"><span className="text-[11px] font-black uppercase tracking-widest group-hover:text-white">{t.dashboard}</span><span className="text-[7.5px] uppercase font-black opacity-30 group-hover:text-white/60">{t.cognitiveMetrics}</span></div>
+                  <div className="space-y-2">
+                  <button onClick={() => { setView(ViewState.DASHBOARD); setIsSidebarOpen(false); }} className="w-full min-h-[64px] flex items-center gap-3.5 p-2.5 rounded-2xl bg-white/[0.03] border border-white/5 active:scale-[0.98] hover:bg-white/10 transition-all group">
+                    <div className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl bg-red-600/20 group-hover:bg-red-600/40"><LayoutDashboard size={18} className="text-red-600 group-hover:text-white" /></div>
+                    <div className="flex flex-col items-start flex-1 min-w-0 gap-0.5 text-start"><span className="text-[11px] font-black uppercase tracking-wider leading-relaxed group-hover:text-white">{t.dashboard}</span><span className="text-[8px] uppercase font-black leading-relaxed opacity-40 group-hover:text-white/60">{t.cognitiveMetrics}</span></div>
                   </button>
                   {/* ── DEEP SESSION SIDEBAR BUTTON ── */}
-                  <button onClick={() => { setShowDeepSessionOnboarding(true); setIsSidebarOpen(false); }} className="w-full flex items-center gap-4 p-4 rounded-[1.5rem] bg-white/[0.03] border border-white/5 hover:bg-purple-600/20 transition-all group">
-                    <div className="p-3 rounded-xl bg-purple-600/20 group-hover:bg-purple-600/40"><Timer size={20} className="text-purple-500 group-hover:text-white" /></div>
-                    <div className="flex flex-col items-start"><span className="text-[11px] font-black uppercase tracking-widest group-hover:text-white">{lang === 'ar' ? 'جلسة الكتاب' : 'Deep Session'}</span><span className="text-[7.5px] uppercase font-black opacity-30 group-hover:text-white/60">{lang === 'ar' ? 'الحاضنة المعرفية' : 'The Intellectual Incubator'}</span></div>
+                  <button onClick={() => { setShowDeepSessionOnboarding(true); setIsSidebarOpen(false); }} className="w-full min-h-[64px] flex items-center gap-3.5 p-2.5 rounded-2xl bg-white/[0.03] border border-white/5 active:scale-[0.98] hover:bg-purple-600/20 transition-all group">
+                    <div className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl bg-purple-600/20 group-hover:bg-purple-600/40"><Timer size={18} className="text-purple-500 group-hover:text-white" /></div>
+                    <div className="flex flex-col items-start flex-1 min-w-0 gap-0.5 text-start"><span className="text-[11px] font-black uppercase tracking-wider leading-relaxed group-hover:text-white">{lang === 'ar' ? 'جلسة الكتاب' : 'Deep Session'}</span><span className="text-[8px] uppercase font-black leading-relaxed opacity-40 group-hover:text-white/60">{lang === 'ar' ? 'الحاضنة المعرفية' : 'The Intellectual Incubator'}</span></div>
                   </button>
                   {/* ── SMART TRANSLATION SIDEBAR BUTTON ── */}
-                  <button onClick={() => { setShowAiModal(true); setIsSidebarOpen(false); }} className="w-full flex items-center gap-4 p-4 rounded-[1.5rem] bg-white/[0.03] border border-white/5 hover:bg-red-600/20 transition-all group">
-                    <div className="p-3 rounded-xl bg-red-600/20 group-hover:bg-red-600/40"><Languages size={20} className="text-red-500 group-hover:text-white" /></div>
-                    <div className="flex flex-col items-start"><span className="text-[11px] font-black uppercase tracking-widest group-hover:text-white">{lang === 'ar' ? 'الترجمة السياقية بالذكاء الاصطناعي' : 'Contextual AI Translation'}</span><span className="text-[7.5px] uppercase font-black opacity-30 group-hover:text-white/60">{aiState.status === 'approved' ? (lang === 'ar' ? 'مفعّلة' : 'Active') : aiState.status === 'suspended' ? (lang === 'ar' ? 'موقوفة مؤقتاً' : 'Paused') : (aiState.status === 'pending' || aiState.status === 'later') ? (lang === 'ar' ? 'قيد الانتظار' : 'On the waiting list') : (lang === 'ar' ? 'قائمة الانتظار' : 'Join the waiting list')}</span></div>
+                  <button onClick={() => { setShowAiModal(true); setIsSidebarOpen(false); }} className="w-full min-h-[64px] flex items-center gap-3.5 p-2.5 rounded-2xl bg-white/[0.03] border border-white/5 active:scale-[0.98] hover:bg-red-600/20 transition-all group">
+                    <div className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl bg-red-600/20 group-hover:bg-red-600/40"><Languages size={18} className="text-red-500 group-hover:text-white" /></div>
+                    <div className="flex flex-col items-start flex-1 min-w-0 gap-0.5 text-start"><span className="text-[11px] font-black uppercase tracking-wider leading-relaxed group-hover:text-white">{lang === 'ar' ? 'الترجمة السياقية بالذكاء الاصطناعي' : 'Contextual AI Translation'}</span><span className="text-[8px] uppercase font-black leading-relaxed opacity-40 group-hover:text-white/60">{aiState.status === 'approved' ? (lang === 'ar' ? 'مفعّلة' : 'Active') : aiState.status === 'suspended' ? (lang === 'ar' ? 'موقوفة مؤقتاً' : 'Paused') : (aiState.status === 'pending' || aiState.status === 'later') ? (lang === 'ar' ? 'قيد الانتظار' : 'On the waiting list') : (lang === 'ar' ? 'قائمة الانتظار' : 'Join the waiting list')}</span></div>
                   </button>
                   {/* ── READING CLUB SIDEBAR BUTTON ── */}
-                  <button onClick={() => { setView(ViewState.READING_CLUB); setIsSidebarOpen(false); }} className="w-full flex items-center gap-4 p-4 rounded-[1.5rem] bg-white/[0.03] border border-white/5 hover:bg-amber-600/20 transition-all group">
-                    <div className="p-3 rounded-xl bg-amber-600/20 group-hover:bg-amber-600/40"><Users size={20} className="text-amber-500 group-hover:text-white" /></div>
-                    <div className="flex flex-col items-start"><span className="text-[11px] font-black uppercase tracking-widest group-hover:text-white">{lang === 'ar' ? 'نادي القراءة' : 'Reading Club'}</span><span className="text-[7.5px] uppercase font-black opacity-30 group-hover:text-white/60">{lang === 'ar' ? 'المنتدى الفكري' : 'The Intellectual Forum'}</span></div>
+                  <button onClick={() => { setView(ViewState.READING_CLUB); setIsSidebarOpen(false); }} className="w-full min-h-[64px] flex items-center gap-3.5 p-2.5 rounded-2xl bg-white/[0.03] border border-white/5 active:scale-[0.98] hover:bg-amber-600/20 transition-all group">
+                    <div className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl bg-amber-600/20 group-hover:bg-amber-600/40"><Users size={18} className="text-amber-500 group-hover:text-white" /></div>
+                    <div className="flex flex-col items-start flex-1 min-w-0 gap-0.5 text-start"><span className="text-[11px] font-black uppercase tracking-wider leading-relaxed group-hover:text-white">{lang === 'ar' ? 'نادي القراءة' : 'Reading Club'}</span><span className="text-[8px] uppercase font-black leading-relaxed opacity-40 group-hover:text-white/60">{lang === 'ar' ? 'المنتدى الفكري' : 'The Intellectual Forum'}</span></div>
                   </button>
                   <a
                     href={`mailto:oussama.sebrou@gmail.com?subject=${encodeURIComponent(t.contactSubject)}&body=${encodeURIComponent(t.contactBody)}`}
-                    className="w-full flex items-center gap-4 p-4 rounded-[1.5rem] bg-white/[0.03] border border-white/5 hover:bg-emerald-600/20 transition-all group no-underline"
+                    className="w-full min-h-[64px] flex items-center gap-3.5 p-2.5 rounded-2xl bg-white/[0.03] border border-white/5 active:scale-[0.98] hover:bg-emerald-600/20 transition-all group no-underline"
                   >
-                    <div className="p-3 rounded-xl bg-emerald-600/20 group-hover:bg-emerald-600/40"><Send size={20} className="text-emerald-500 group-hover:text-white" /></div>
-                    <div className="flex flex-col items-start">
-                      <span className="text-[11px] font-black uppercase tracking-widest group-hover:text-white text-white">{t.contactUs}</span>
-                      <span className="text-[7.5px] uppercase font-black opacity-30 group-hover:text-white/60">{lang === 'ar' ? 'اتصل بنا' : 'Contact Us'}</span>
+                    <div className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl bg-emerald-600/20 group-hover:bg-emerald-600/40"><Send size={18} className="text-emerald-500 group-hover:text-white" /></div>
+                    <div className="flex flex-col items-start flex-1 min-w-0 gap-0.5 text-start">
+                      <span className="text-[11px] font-black uppercase tracking-wider leading-relaxed group-hover:text-white text-white">{t.contactUs}</span>
+                      <span className="text-[8px] uppercase font-black leading-relaxed opacity-40 group-hover:text-white/60">{lang === 'ar' ? 'اتصل بنا' : 'Contact Us'}</span>
                     </div>
                   </a>
+                  </div>
                   <section className="space-y-4">
                     <div className="flex items-center gap-3 opacity-30 px-2"><Globe size={14} className="text-white" /><span className="text-[10px] font-black uppercase text-white tracking-[0.2em]">{t.language}</span></div>
                     <div className="grid grid-cols-2 gap-3">{(['ar', 'en'] as const).map((l: Language) => (
-                      <button key={l} onClick={() => { setLang(l); setIsSidebarOpen(false); }} className={`p-4 rounded-2xl border transition-all flex flex-col gap-2 items-center justify-center ${lang === l ? 'bg-white text-black border-white shadow-xl scale-105' : 'bg-white/5 border-white/5 text-white/40 hover:bg-white/10'}`}>
+                      <button key={l} onClick={() => { setLang(l); setIsSidebarOpen(false); }} className={`h-11 rounded-2xl border transition-all flex gap-2 items-center justify-center ${lang === l ? 'bg-white text-black border-white shadow-xl' : 'bg-white/5 border-white/5 text-white/40 hover:bg-white/10'}`}>
                         <span className="text-[10px] font-black uppercase tracking-widest">{l === 'ar' ? 'العربية' : 'English'}</span>{lang === l && <Check size={12} className="text-red-600" />}
                       </button>))}
                     </div>
@@ -1084,23 +1086,23 @@ const App: React.FC = () => {
                         if (activeShelf) handleShareShelf(activeShelf);
                       }}
                       disabled={isSharingShelf}
-                      className="w-full flex items-center gap-4 p-4 rounded-[1.5rem] bg-white/[0.03] border border-white/5 hover:bg-emerald-600/20 transition-all group"
+                      className="w-full min-h-[64px] flex items-center gap-3.5 p-2.5 rounded-2xl bg-white/[0.03] border border-white/5 active:scale-[0.98] hover:bg-emerald-600/20 transition-all group"
                     >
-                      <div className="p-3 rounded-xl bg-emerald-600/20 group-hover:bg-emerald-600/40">
+                      <div className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl bg-emerald-600/20 group-hover:bg-emerald-600/40">
                         {isSharingShelf 
-                          ? <Loader2 size={20} className="text-emerald-500 animate-spin" />
-                          : <Share2 size={20} className="text-emerald-500 group-hover:text-white" />
+                          ? <Loader2 size={18} className="text-emerald-500 animate-spin" />
+                          : <Share2 size={18} className="text-emerald-500 group-hover:text-white" />
                         }
                       </div>
-                      <div className="flex flex-col items-start">
-                        <span className="text-[11px] font-black uppercase tracking-widest group-hover:text-white">{t.shareShelf}</span>
-                        <span className="text-[7.5px] uppercase font-black opacity-30 group-hover:text-white/60">{t.shareDescription}</span>
+                      <div className="flex flex-col items-start flex-1 min-w-0 gap-0.5 text-start">
+                        <span className="text-[11px] font-black uppercase tracking-wider leading-relaxed group-hover:text-white">{t.shareShelf}</span>
+                        <span className="text-[8px] uppercase font-black leading-relaxed opacity-40 group-hover:text-white/60">{t.shareDescription}</span>
                       </div>
                     </button>
                     {/* IMPORT SHELF — From JSON file */}
-                    <button onClick={() => setShowImportModal(true)} className="w-full flex items-center gap-4 p-4 rounded-[1.5rem] bg-white/[0.03] border border-white/5 hover:bg-blue-600/20 transition-all group">
-                      <div className="p-3 rounded-xl bg-blue-600/20 group-hover:bg-blue-600/40"><FileJson size={20} className="text-blue-500 group-hover:text-white" /></div>
-                      <div className="flex flex-col items-start"><span className="text-[11px] font-black uppercase tracking-widest group-hover:text-white">{t.importShelf}</span><span className="text-[7.5px] uppercase font-black opacity-30 group-hover:text-white/60">{t.importDescription}</span></div>
+                    <button onClick={() => setShowImportModal(true)} className="w-full min-h-[64px] flex items-center gap-3.5 p-2.5 rounded-2xl bg-white/[0.03] border border-white/5 active:scale-[0.98] hover:bg-blue-600/20 transition-all group">
+                      <div className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl bg-blue-600/20 group-hover:bg-blue-600/40"><FileJson size={18} className="text-blue-500 group-hover:text-white" /></div>
+                      <div className="flex flex-col items-start flex-1 min-w-0 gap-0.5 text-start"><span className="text-[11px] font-black uppercase tracking-wider leading-relaxed group-hover:text-white">{t.importShelf}</span><span className="text-[8px] uppercase font-black leading-relaxed opacity-40 group-hover:text-white/60">{t.importDescription}</span></div>
                     </button>
                   </section>
                 </div>
@@ -1108,7 +1110,7 @@ const App: React.FC = () => {
             </MotionDiv>
           )}
         </AnimatePresence>
-        {view === ViewState.SHELF && (
+        {view === ViewState.SHELF && !isSidebarOpen && (
           <div className="fixed top-0 left-0 right-0 z-[9000] px-4 py-3 md:px-6 md:py-4 pointer-events-none flex justify-between items-center">
             <MotionDiv animate={{ opacity: isUiVisible ? 1 : 0.2 }} className="pointer-events-auto">
               <button onClick={() => { setIsSidebarOpen(true); triggerHaptic(); }} className="w-9 h-9 md:w-10 md:h-10 flex items-center justify-center rounded-xl bg-black/60 backdrop-blur-xl border border-white/[0.08] hover:bg-red-600/90 hover:border-red-600/50 transition-all active:scale-90"><Menu size={16} className="text-white/80" /></button>
@@ -2074,4 +2076,3 @@ const App: React.FC = () => {
   );
 };
 export default App;
-
