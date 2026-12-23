@@ -795,6 +795,8 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
         )}
       </AnimatePresence>
       <main className="flex-1 flex items-center justify-center bg-black relative overflow-hidden" ref={containerRef}>
+        {/* لمسة خارج شريط المصغّرات تغلقه */}
+        {isThumbnailsOpen && <div className="fixed inset-0 z-[1050]" onClick={() => setIsThumbnailsOpen(false)} />}
         <AnimatePresence>
           {isThumbnailsOpen && (
             <MotionDiv key="thumbnails" initial={{ x: -100, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: -100, opacity: 0 }} onAnimationComplete={() => { thumbInitialScrollDone.current = false; }} className="fixed left-0 top-0 bottom-0 w-24 md:w-32 bg-black/80 backdrop-blur-2xl z-[1500] border-r border-white/5 flex flex-col pt-24 pb-8 overflow-hidden">
@@ -830,7 +832,7 @@ const Reader: React.FC<ReaderProps> = ({ book, lang, userId, onBack, onStatsUpda
                     if (idx < 0 || idx >= totalPages) return null;
                     const thumb = thumbCache[idx] || pages[idx];
                     return (
-                      <button key={idx} onClick={() => handlePageChange(idx)} className={`absolute left-0 right-0 p-2 md:p-3 transition-all ${currentPage === idx ? 'scale-110 brightness-125' : 'opacity-40 hover:opacity-100 grayscale hover:grayscale-0'}`} style={{ top: `${idx * 120}px`, height: '120px' }}>
+                      <button key={idx} onClick={() => { handlePageChange(idx); setIsThumbnailsOpen(false); }} className={`absolute left-0 right-0 p-2 md:p-3 transition-all ${currentPage === idx ? 'scale-110 brightness-125' : 'opacity-40 hover:opacity-100 grayscale hover:grayscale-0'}`} style={{ top: `${idx * 120}px`, height: '120px' }}>
                         <div className={`relative w-full h-full bg-white rounded-lg overflow-hidden border-2 ${currentPage === idx ? 'border-red-600 shadow-[0_0_15px_rgba(255,0,0,0.5)]' : 'border-transparent'}`}>
                           {thumb ? <img src={thumb} className="w-full h-full object-cover" alt={`Page ${idx + 1}`} /> : <div className="w-full h-full flex items-center justify-center bg-white/5"><div className="w-4 h-4 border border-white/10 border-t-red-600 rounded-full animate-spin" /></div>}
                           <div className="absolute bottom-0 left-0 right-0 bg-black/60 py-0.5 text-[7px] font-black text-white text-center">{idx + 1}</div>
