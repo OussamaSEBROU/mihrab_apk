@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Languages, X, Copy, Check, RefreshCw, Loader2, ChevronDown } from 'lucide-react';
 import { AI_LANGS, type AiMark } from '../services/aiTranslate';
 import type { UserMark } from '../services/aiEmphasis';
 
 const MotionDiv = motion.div as any;
+const WIDE_QUERY = '(orientation: landscape) and (max-height: 600px)';   // هاتف مقلوب
 
 export interface OverlayState {
   loading: boolean; text?: string; marks?: AiMark[]; error?: string; empty?: boolean;
@@ -33,6 +34,14 @@ export default function PageTranslateOverlay({ state, page, isNight, appLang, ta
   const isRTL = appLang === 'ar';
   const [copied, setCopied] = useState(false);
   const T = (ar: string, en: string) => (isRTL ? ar : en);
+  const [wide, setWide] = useState(() => !!window.matchMedia?.(WIDE_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(WIDE_QUERY);
+    if (!mq) return;
+    const on = () => setWide(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
   const lang = AI_LANGS.find(l => l.code === targetLang);
   const textRtl = !!lang?.rtl;
 
@@ -124,14 +133,14 @@ export default function PageTranslateOverlay({ state, page, isNight, appLang, ta
     <MotionDiv
       initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       onPointerDown={(e: any) => e.stopPropagation()} onTouchStart={(e: any) => e.stopPropagation()}
-      className={`fixed z-[1500] inset-x-3 top-[76px] bottom-[132px] md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[min(680px,92vw)] rounded-3xl border shadow-[0_24px_60px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden ${shell}`}
+      className={`fixed inset-x-3 mx-auto ${wide ? 'z-[2050] top-2 bottom-2 max-w-[640px] rounded-2xl' : 'z-[1500] top-[76px] bottom-[132px] max-w-[680px] rounded-3xl'} border shadow-[0_24px_60px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden ${shell}`}
       dir={isRTL ? 'rtl' : 'ltr'}
     >
-      <div className={`flex items-center gap-1 ps-5 pe-3 py-2.5 border-b ${line}`}>
+      <div className={`flex items-center gap-1 ps-5 pe-3 ${wide ? 'py-1.5' : 'py-2.5'} border-b ${line}`}>
         <span className="w-[3px] h-6 rounded-full bg-red-600 shrink-0 me-2" />
         <div className="min-w-0 flex-1">
           <div className="text-xs font-black truncate">{T('ترجمة سياقية', 'Contextual translation')}</div>
-          <div className={`text-[10px] font-bold truncate ${sub}`}>{T(`الصفحة ${page + 1}`, `Page ${page + 1}`)}</div>
+          <div className={`text-[10px] font-bold truncate ${sub}`}>{T(`الصفحة ${page + 1}`, `Page ${page + 1}`)}{wide && typeof state.remaining === 'number' ? ` · ${T(`متبقٍ اليوم ${state.remaining}`, `${state.remaining} left today`)}` : ''}</div>
         </div>
         <button onClick={onTogglePicker} className={`h-8 px-2.5 rounded-full flex items-center gap-1 text-[10px] font-black ${picking ? 'text-red-500 bg-red-600/10' : sub}`}>
           {lang?.name || T('اللغة', 'Language')}<ChevronDown size={12} className={`transition-transform ${picking ? 'rotate-180' : ''}`} />
@@ -140,11 +149,11 @@ export default function PageTranslateOverlay({ state, page, isNight, appLang, ta
         <button onClick={onClose} aria-label={T('إغلاق', 'Close')} className={iconBtn}><X size={16} /></button>
       </div>
 
-      <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+      <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${wide ? 'px-7 py-3' : 'px-5 py-4'}`}>
         {picking ? (
           <div>
             <p className={`text-[10px] font-black mb-1 ${sub}`}>{T('ترجم إلى', 'Translate into')}</p>
-            <div className="grid grid-cols-2 gap-x-5">
+            <div className={`grid gap-x-5 ${wide ? 'grid-cols-4' : 'grid-cols-2'}`}>
               {AI_LANGS.map(l => (
                 <button key={l.code} onClick={() => onPick(l.code)}
                   className={`h-11 border-b flex items-center justify-between text-xs font-bold ${line} ${targetLang === l.code ? 'text-red-500' : ''}`}>
@@ -174,7 +183,7 @@ export default function PageTranslateOverlay({ state, page, isNight, appLang, ta
         )}
       </div>
 
-      {!picking && !state.loading && state.text && (showTip || typeof state.remaining === 'number') && (
+      {!wide && !picking && !state.loading && state.text && (showTip || typeof state.remaining === 'number') && (
         <div className={`px-5 py-2 border-t flex items-center justify-between gap-3 text-[10px] font-bold ${line} ${sub}`}>
           <span className="truncate">{showTip ? T('اضغط خارج اللوحة للعودة إلى القراءة', 'Tap outside to return to reading') : ''}</span>
           {typeof state.remaining === 'number' && <span className="shrink-0 tabular-nums">{T(`متبقٍ اليوم ${state.remaining}`, `${state.remaining} left today`)}</span>}
