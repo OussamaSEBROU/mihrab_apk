@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Languages, X, Copy, Check, RefreshCw, Loader2, ChevronDown } from 'lucide-react';
 import { AI_LANGS, type AiMark } from '../services/aiTranslate';
 import type { UserMark } from '../services/aiEmphasis';
+import { BLOCK_TAG } from '../services/aiPageLayout';
 
 const MotionDiv = motion.div as any;
 const WIDE_QUERY = '(orientation: landscape) and (max-height: 600px)';   // هاتف مقلوب
@@ -45,18 +46,26 @@ export default function PageTranslateOverlay({ state, page, isNight, appLang, ta
   const lang = AI_LANGS.find(l => l.code === targetLang);
   const textRtl = !!lang?.rtl;
 
-  // ورقة قراءة: أسود الهوية ليلاً، وورق دافئ نهاراً
-  const shell = isNight ? 'bg-[#000a00] border-white/[0.08] text-white/85' : 'bg-[#faf8f3] border-black/10 text-neutral-900';
-  const sub = isNight ? 'text-white/35' : 'text-black/40';
-  const line = isNight ? 'border-white/[0.07]' : 'border-black/[0.08]';
-  const skel = isNight ? 'bg-white/[0.07]' : 'bg-black/[0.07]';
+  // زجاج مصنفر بألوان الهوية: الصفحة تبقى محسوسة خلفه، وورقة داخلية أعتم قليلاً لوضوح القراءة
+  const shell = isNight ? 'border-white/[0.14] text-white/90' : 'border-white/70 text-neutral-900';
+  const glass: React.CSSProperties = {
+    background: isNight
+      ? 'linear-gradient(155deg, rgba(255,255,255,0.10), rgba(0,10,0,0.55) 30%, rgba(0,10,0,0.60) 72%, rgba(220,38,38,0.14))'
+      : 'linear-gradient(155deg, rgba(255,255,255,0.82), rgba(250,248,243,0.66) 45%, rgba(250,248,243,0.62) 75%, rgba(220,38,38,0.10))',
+    backdropFilter: 'blur(22px) saturate(160%)', WebkitBackdropFilter: 'blur(22px) saturate(160%)',
+    boxShadow: `inset 0 1px 0 rgba(255,255,255,${isNight ? 0.16 : 0.9}), 0 24px 60px rgba(0,0,0,0.55)`,
+  };
+  const sheet = isNight ? 'bg-black/30 border-white/[0.08]' : 'bg-white/55 border-white/80';
+  const sub = isNight ? 'text-white/45' : 'text-black/45';
+  const line = isNight ? 'border-white/[0.09]' : 'border-black/[0.08]';
+  const skel = isNight ? 'bg-white/[0.09]' : 'bg-black/[0.07]';
   const markCls = isNight ? 'text-amber-300 border-b border-amber-400/50' : 'text-red-800 border-b border-red-700/40';
   const srcCls = isNight ? 'text-white/35' : 'text-black/40';
-  const iconBtn = `w-8 h-8 shrink-0 rounded-full flex items-center justify-center transition-colors ${isNight ? 'text-white/50' : 'text-black/55'} ${isNight ? 'active:bg-white/10' : 'active:bg-black/5'}`;
+  const iconBtn = `w-8 h-8 shrink-0 rounded-full border flex items-center justify-center transition-colors ${isNight ? 'bg-white/[0.07] border-white/10 text-white/70 active:bg-white/20' : 'bg-white/60 border-white/80 text-black/60 active:bg-white'}`;
 
   const copy = async () => {
     if (!state.text) return;
-    try { await navigator.clipboard.writeText(state.text); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* noop */ }
+    try { await navigator.clipboard.writeText(state.text.split('\n').map(l => l.replace(BLOCK_TAG, '')).join('\n\n')); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* noop */ }
   };
 
   const errMsg = (() => {
@@ -82,6 +91,7 @@ export default function PageTranslateOverlay({ state, page, isNight, appLang, ta
   })();
   const canRetry = state.error && ['BUSY', 'NETWORK', 'FAILED', 'UPSTREAM'].includes(state.error) || (state.error && !['USER_QUOTA', 'NOT_APPROVED', 'SUSPENDED', 'NOT_CONFIGURED', 'BUSY'].includes(state.error));
 
+  const line_ = line;
   // تحديدات القارئ بلونها أولاً، ثم المصطلحات المحورية مع أصلها (مرة واحدة لكل مصطلح)
   const rendered = useMemo(() => {
     const full = state.text || '';
@@ -102,9 +112,11 @@ export default function PageTranslateOverlay({ state, page, isNight, appLang, ta
     }
     spans.sort((a, b) => a.s - b.s);
     let from = 0;
+    let noted = false;
     return full.split('\n').map((line, i) => {
-      const start = from, end = from + line.length; from = end + 1;
-      if (!line.trim()) return null;
+      const tag = line.match(BLOCK_TAG);
+      const start = from + (tag ? tag[0].length : 0), end = from + line.length; from = end + 1;
+      if (!full.slice(start, end).trim()) return null;
       const out: React.ReactNode[] = [];
       let at = start;
       for (const sp of spans) {
@@ -122,9 +134,23 @@ export default function PageTranslateOverlay({ state, page, isNight, appLang, ta
         at = e;
       }
       if (at < end) out.push(full.slice(at, end));
-      return <p key={i}>{out}</p>;
+      // كل كتلة في موضعها كما في الكتاب
+      switch (tag?.[1]) {
+        case 'R': return <div key={i} dir="auto" className={`text-center text-[10px] font-bold tracking-wide pb-2 border-b ${line_} ${sub}`}>{out}</div>;
+        case 'H': return <h3 key={i} dir="auto" className="text-center text-sm font-black leading-7 py-1">{out}</h3>;
+        case 'N': {
+          const first = !noted; noted = true;
+          return (
+            <React.Fragment key={i}>
+              {first && <div className="pt-2"><div className="w-16 h-px bg-red-600/60" /></div>}
+              <p dir="auto" className={`!mt-1.5 text-[11px] leading-6 text-start ${isNight ? 'text-white/55' : 'text-black/60'}`}>{out}</p>
+            </React.Fragment>
+          );
+        }
+        default: return <p key={i} dir="auto" className="text-start indent-4">{out}</p>;
+      }
     });
-  }, [state.text, state.marks, userMarks, markCls, srcCls]);
+  }, [state.text, state.marks, userMarks, markCls, srcCls, sub, line_, isNight]);
 
   return (
     <>
@@ -133,23 +159,24 @@ export default function PageTranslateOverlay({ state, page, isNight, appLang, ta
     <MotionDiv
       initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       onPointerDown={(e: any) => e.stopPropagation()} onTouchStart={(e: any) => e.stopPropagation()}
-      className={`fixed inset-x-3 mx-auto ${wide ? 'z-[2050] top-2 bottom-2 max-w-[640px] rounded-2xl' : 'z-[1500] top-[76px] bottom-[132px] max-w-[680px] rounded-3xl'} border shadow-[0_24px_60px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden ${shell}`}
+      style={glass}
+      className={`fixed inset-x-3 mx-auto ${wide ? 'z-[2050] top-2 bottom-2 max-w-[640px] rounded-2xl' : 'z-[1500] top-[76px] bottom-[132px] max-w-[680px] rounded-3xl'} border flex flex-col overflow-hidden ${shell}`}
       dir={isRTL ? 'rtl' : 'ltr'}
     >
-      <div className={`flex items-center gap-1 ps-5 pe-3 ${wide ? 'py-1.5' : 'py-2.5'} border-b ${line}`}>
-        <span className="w-[3px] h-6 rounded-full bg-red-600 shrink-0 me-2" />
+      <div className={`flex items-center gap-1.5 ps-5 pe-3 ${wide ? 'py-1.5' : 'py-2.5'}`}>
+        <span className="w-[3px] h-6 rounded-full bg-red-600 shadow-[0_0_10px_rgba(220,38,38,0.8)] shrink-0 me-1.5" />
         <div className="min-w-0 flex-1">
           <div className="text-xs font-black truncate">{T('ترجمة سياقية', 'Contextual translation')}</div>
           <div className={`text-[10px] font-bold truncate ${sub}`}>{T(`الصفحة ${page + 1}`, `Page ${page + 1}`)}{wide && typeof state.remaining === 'number' ? ` · ${T(`متبقٍ اليوم ${state.remaining}`, `${state.remaining} left today`)}` : ''}</div>
         </div>
-        <button onClick={onTogglePicker} className={`h-8 px-2.5 rounded-full flex items-center gap-1 text-[10px] font-black ${picking ? 'text-red-500 bg-red-600/10' : sub}`}>
+        <button onClick={onTogglePicker} className={`h-8 px-3 rounded-full border flex items-center gap-1 text-[10px] font-black ${picking ? 'text-white bg-red-600 border-red-500' : isNight ? 'bg-white/[0.07] border-white/10 text-white/70' : 'bg-white/60 border-white/80 text-black/60'}`}>
           {lang?.name || T('اللغة', 'Language')}<ChevronDown size={12} className={`transition-transform ${picking ? 'rotate-180' : ''}`} />
         </button>
         {state.text && !picking && <button onClick={copy} aria-label={T('نسخ', 'Copy')} className={iconBtn}>{copied ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}</button>}
         <button onClick={onClose} aria-label={T('إغلاق', 'Close')} className={iconBtn}><X size={16} /></button>
       </div>
 
-      <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${wide ? 'px-7 py-3' : 'px-5 py-4'}`}>
+      <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain mx-2 rounded-2xl border ${sheet} ${state.text && !picking && !state.loading && !wide && (showTip || typeof state.remaining === 'number') ? '' : 'mb-2'} ${wide ? 'px-6 py-3' : 'px-4 py-4'}`}>
         {picking ? (
           <div>
             <p className={`text-[10px] font-black mb-1 ${sub}`}>{T('ترجم إلى', 'Translate into')}</p>
@@ -179,12 +206,12 @@ export default function PageTranslateOverlay({ state, page, isNight, appLang, ta
         ) : state.empty ? (
           <p className={`h-full flex items-center justify-center text-center text-xs font-bold leading-7 ${sub}`}>{T('لا يوجد نص قابل للترجمة في هذه الصفحة.', 'There is no translatable text on this page.')}</p>
         ) : (
-          <div className="space-y-4 text-[13px] leading-8 font-medium select-text" dir={textRtl ? 'rtl' : 'ltr'}>{rendered}</div>
+          <div className="space-y-3 text-[13px] leading-8 font-medium select-text" dir={textRtl ? 'rtl' : 'ltr'}>{rendered}</div>
         )}
       </div>
 
       {!wide && !picking && !state.loading && state.text && (showTip || typeof state.remaining === 'number') && (
-        <div className={`px-5 py-2 border-t flex items-center justify-between gap-3 text-[10px] font-bold ${line} ${sub}`}>
+        <div className={`px-5 py-2 flex items-center justify-between gap-3 text-[10px] font-bold ${sub}`}>
           <span className="truncate">{showTip ? T('اضغط خارج اللوحة للعودة إلى القراءة', 'Tap outside to return to reading') : ''}</span>
           {typeof state.remaining === 'number' && <span className="shrink-0 tabular-nums">{T(`متبقٍ اليوم ${state.remaining}`, `${state.remaining} left today`)}</span>}
         </div>
