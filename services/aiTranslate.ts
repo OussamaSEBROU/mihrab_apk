@@ -2,6 +2,7 @@
 import { readingClubAuth } from './readingClubAuth';
 import { pushNotice } from './joinInbox';
 import { wakeServer } from './clubBookOffers';
+import { structurePage, bodyOnly, BLOCK_TAG } from './aiPageLayout';
 
 export type AiStatus = 'none' | 'pending' | 'approved' | 'rejected' | 'later' | 'suspended';
 export interface AiState { status: AiStatus; limit?: number; remaining?: number; until?: string | null; reason?: string; at: number }
@@ -20,7 +21,7 @@ export const getTargetLang = (): string | null => { try { const v = localStorage
 export const setTargetLang = (c: string) => { try { localStorage.setItem(LANG_KEY, c); } catch { /* noop */ } };
 export const AI_STATE_EVENT = 'mihrab:ai-state';
 const STATE_KEY = 'mihrab_ai_state';
-const PAGES_KEY = 'mihrab_ai_pages';
+const PAGES_KEY = 'mihrab_ai_pages_v2';   // v2: ترجمة منظّمة بكتل
 const TIP_KEY = 'mihrab_ai_tip_seen';
 
 const readJson = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
@@ -121,9 +122,7 @@ async function pageText(pdfDoc: any, page: number): Promise<string> {
   try {
     const p = await pdfDoc.getPage(page + 1);
     const tc = await p.getTextContent();
-    let out = '';
-    for (const it of tc.items as any[]) out += (it.str || '') + (it.hasEOL ? '\n' : ' ');
-    return out.replace(/[ \t]+\n/g, '\n').replace(/[ \t]{2,}/g, ' ').trim();
+    return structurePage(tc.items as any[], p.view);
   } catch { return ''; }
 }
 
@@ -157,16 +156,16 @@ export function translatePage(opts: {
   const job = (async (): Promise<TranslateResult> => {
     let text = pdfDoc ? await pageText(pdfDoc, page) : '';
     let image = '';
-    if (text.length < 40) {
+    if (text.replace(new RegExp(BLOCK_TAG.source, 'gm'), '').length < 40) {
       text = '';
       try { if (pageImageUrl) image = await pageImage(pageImageUrl); } catch { /* noop */ }
       if (!image) return { ok: true, empty: true };
     }
     await wakeServer();
-    const prevTail = peekTranslation(bookKey, page - 1, lang)?.slice(-500) || '';
+    const prevTail = bodyOnly(peekTranslation(bookKey, page - 1, lang) || '').slice(-500);
     const r = await call<{ text: string; marks?: AiMark[]; empty?: boolean; cached?: boolean; remaining?: number; retryAfterSec?: number; until?: string | null; reason?: string }>('/ai/translate', {
       method: 'POST',
-      body: JSON.stringify({ bookKey, title: book.title, author: book.author, page, totalPages, lang, text, image, prevTail }),
+      body: JSON.stringify({ bookKey, title: book.title, author: book.author, page, totalPages, lang, text, image, prevTail, fmt: 2 }),
     }, 90000);
     if (r.ok && r.data) {
       if (typeof r.data.remaining === 'number') setAiState({ remaining: r.data.remaining });
@@ -188,4 +187,3 @@ export function translatePage(opts: {
   inflight.set(k, job);
   return job;
 }
-
