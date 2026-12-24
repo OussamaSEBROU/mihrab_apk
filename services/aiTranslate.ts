@@ -21,7 +21,7 @@ export const getTargetLang = (): string | null => { try { const v = localStorage
 export const setTargetLang = (c: string) => { try { localStorage.setItem(LANG_KEY, c); } catch { /* noop */ } };
 export const AI_STATE_EVENT = 'mihrab:ai-state';
 const STATE_KEY = 'mihrab_ai_state';
-const PAGES_KEY = 'mihrab_ai_pages_v2';   // v2: ترجمة منظّمة بكتل
+const PAGES_KEY = 'mihrab_ai_pages_v3';   // v3: تجاهل ما حُفظ محلياً بلغته الأصلية
 const TIP_KEY = 'mihrab_ai_tip_seen';
 
 const readJson = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
